@@ -248,7 +248,11 @@ button {
   }
 
   .landscape-card-compact {
-    width: 3.15rem !important;
+    width: 2.95rem !important;
+  }
+
+  .landscape-pile {
+    width: 2.15rem !important;
   }
 
   .landscape-card-hand {

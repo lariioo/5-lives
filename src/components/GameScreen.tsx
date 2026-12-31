@@ -31,6 +31,7 @@ import {
   type CardCallout,
   type CardVfxKind,
 } from './CardView.tsx'
+import { DiscardPile, DrawDeckPile } from './DeckPiles.tsx'
 
 interface GameScreenProps {
   state: GameState
@@ -341,6 +342,10 @@ export function GameScreen({
     { id: number; amount: number } | null,
     { id: number; amount: number } | null,
   ]>([null, null])
+  const [deckPulses, setDeckPulses] = useState<[
+    { id: number; text: string } | null,
+    { id: number; text: string } | null,
+  ]>([null, null])
 
   // Combat cascade state
   const [combatRunning, setCombatRunning] = useState(false)
@@ -482,6 +487,29 @@ export function GameScreen({
         const next: [
           { id: number; amount: number } | null,
           { id: number; amount: number } | null,
+        ] = [prev[0], prev[1]]
+        next[playerId] = null
+        return next
+      })
+    }, 1500)
+  }, [])
+
+  const popDeckPulse = useCallback((playerId: PlayerId, text: string) => {
+    const id = nextId()
+    setDeckPulses((prev) => {
+      const next: [
+        { id: number; text: string } | null,
+        { id: number; text: string } | null,
+      ] = [prev[0], prev[1]]
+      next[playerId] = { id, text }
+      return next
+    })
+    window.setTimeout(() => {
+      setDeckPulses((prev) => {
+        if (prev[playerId]?.id !== id) return prev
+        const next: [
+          { id: number; text: string } | null,
+          { id: number; text: string } | null,
         ] = [prev[0], prev[1]]
         next[playerId] = null
         return next
@@ -933,6 +961,13 @@ export function GameScreen({
 
     // Visual feedback when new cards are drawn between assaults!
     if (prev.round === state.round && state.assault > prev.assault) {
+      for (const pid of [0, 1] as PlayerId[]) {
+        const prevIds = new Set(prev.players[pid].hand.map((c) => c.uid))
+        const drawnForPlayer = state.players[pid].hand.filter((c) => !prevIds.has(c.uid))
+        if (drawnForPlayer.length > 0) {
+          popDeckPulse(pid, `+${drawnForPlayer.length} 🃏`)
+        }
+      }
       const prevHandUids = new Set(prev.players[viewer].hand.map((c) => c.uid))
       const drawnNow = state.players[viewer].hand.filter((c) => !prevHandUids.has(c.uid))
       if (drawnNow.length > 0) {
@@ -944,7 +979,7 @@ export function GameScreen({
         showToast(
           `🃏 Robas ${drawnNow.length} ${drawnNow.length === 1 ? 'carta' : 'cartas'}: ${names}`,
           'gold',
-          2200,
+          2400,
         )
       }
     }
@@ -956,7 +991,7 @@ export function GameScreen({
         playDefeat()
       }
     }
-  }, [state, viewer, showToast, triggerCardEffect])
+  }, [state, viewer, popDeckPulse, showToast, triggerCardEffect])
 
   const clearCombatTimers = useCallback(() => {
     for (const t of combatTimersRef.current) window.clearTimeout(t)
@@ -1389,7 +1424,7 @@ export function GameScreen({
       </div>
 
       {/* Floating Compact Toast */}
-      <div className="pointer-events-none fixed inset-x-0 top-12 z-40 flex justify-center px-3">
+      <div className="pointer-events-none fixed inset-x-0 top-2.5 z-50 flex justify-center px-3">
         <AnimatePresence>
           {toast && !activeEvent && (
             <motion.div
@@ -1398,7 +1433,7 @@ export function GameScreen({
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -14, scale: 0.92 }}
               transition={{ type: 'spring', stiffness: 450, damping: 24 }}
-              className={`comic-box-sm rounded-2xl px-4 py-1.5 font-display text-xs font-extrabold sm:text-sm ${bannerClasses(toast.tone)}`}
+              className={`comic-box-sm max-w-[92vw] rounded-2xl px-4 py-1.5 text-center font-display text-xs font-extrabold leading-snug sm:text-sm ${bannerClasses(toast.tone)}`}
             >
               {toast.text}
             </motion.div>
@@ -1480,18 +1515,12 @@ export function GameScreen({
             lives={displayedLives(rival)}
             maxLives={state.maxLives}
             lifeDelta={lifeDeltas[rival]}
-            deck={foe.deck.length}
-            discard={foe.discard.length}
             initiative={state.initiative === rival}
             stood={foe.stood && placing}
             handCount={foe.hand.length}
-            onDiscard={() => {
-              playClick()
-              setDiscardOwner(rival)
-            }}
           />
           {vidente && (
-            <div className="mt-2 flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+            <div className="mt-1.5 flex gap-2 overflow-x-auto pb-1 no-scrollbar">
               {foe.hand.map((card) => (
                 <CardView
                   key={card.uid}
@@ -1507,59 +1536,74 @@ export function GameScreen({
               ))}
             </div>
           )}
-          <div className="landscape-table-row mt-1 flex min-h-0 flex-1 flex-wrap items-center justify-center gap-1.5 py-0.5 sm:gap-3">
-            <AnimatePresence mode="popLayout">
-              {foe.table.map((played) => {
-                const isTarget = myTurn && legal.includes(played.card.uid)
-                const isVisible = played.faceUp || vidente
-                return (
-                  <CardView
-                    key={played.card.uid}
-                    defId={played.card.defId}
-                    faceUp={isVisible}
-                    compact
-                    magoBonus={played.magoBonus}
-                    dualMode={played.dualMode}
-                    blocked={played.blocked}
-                    vfx={cardVfx[played.card.uid] ?? null}
-                    callout={cardCallouts[played.card.uid] ?? null}
-                    sourceActive={sourceUid === played.card.uid}
-                    selected={isTarget}
-                    onHoverChange={(over) =>
-                      over && isVisible
-                        ? setHoveredCard({
-                            uid: played.card.uid,
-                            defId: played.card.defId,
-                            magoBonus: played.magoBonus,
-                            dualMode: played.dualMode,
-                            blocked: played.blocked,
-                          })
-                        : clearCardHover(played.card.uid)
-                    }
-                    onClick={
-                      isTarget
-                        ? () =>
-                            onAction({
-                              type: 'CHOOSE_TARGET',
-                              player: viewer,
+          <div className="landscape-table-row mt-1 grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1.5 py-0.5 sm:gap-3">
+            <DrawDeckPile count={foe.deck.length} pulseDelta={deckPulses[rival]} />
+            <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2.5">
+              <AnimatePresence mode="popLayout">
+                {foe.table.map((played) => {
+                  const isTarget = myTurn && legal.includes(played.card.uid)
+                  const isVisible = played.faceUp || vidente
+                  return (
+                    <CardView
+                      key={played.card.uid}
+                      defId={played.card.defId}
+                      faceUp={isVisible}
+                      compact
+                      magoBonus={played.magoBonus}
+                      dualMode={played.dualMode}
+                      blocked={played.blocked}
+                      vfx={cardVfx[played.card.uid] ?? null}
+                      callout={cardCallouts[played.card.uid] ?? null}
+                      sourceActive={sourceUid === played.card.uid}
+                      selected={isTarget}
+                      onHoverChange={(over) =>
+                        over && isVisible
+                          ? setHoveredCard({
                               uid: played.card.uid,
+                              defId: played.card.defId,
+                              magoBonus: played.magoBonus,
+                              dualMode: played.dualMode,
+                              blocked: played.blocked,
                             })
-                        : isVisible
-                          ? () => {
-                              playClick()
-                              setInspectedCard(played.card.defId)
-                            }
-                          : undefined
-                    }
-                  />
-                )
-              })}
-            </AnimatePresence>
-            {foe.table.length === 0 && (
-              <p className="font-display text-xs font-bold tracking-wider text-white/40">
-                MESA RIVAL VACÍA
-              </p>
-            )}
+                          : clearCardHover(played.card.uid)
+                      }
+                      onClick={
+                        isTarget
+                          ? () =>
+                              onAction({
+                                type: 'CHOOSE_TARGET',
+                                player: viewer,
+                                uid: played.card.uid,
+                              })
+                          : isVisible
+                            ? () => {
+                                playClick()
+                                setInspectedCard(played.card.defId)
+                              }
+                            : undefined
+                      }
+                    />
+                  )
+                })}
+              </AnimatePresence>
+              {foe.table.length === 0 && (
+                <p className="text-center font-display text-[11px] font-bold tracking-wider text-white/40 sm:text-xs">
+                  MESA RIVAL VACÍA
+                </p>
+              )}
+            </div>
+            <DiscardPile
+              cards={foe.discard}
+              onClick={() => {
+                playClick()
+                setDiscardOwner(rival)
+              }}
+              onHoverTop={(top) =>
+                top
+                  ? setHoveredCard({ uid: `disc-${top.uid}`, defId: top.defId })
+                  : setHoveredCard((curr) => (curr?.uid.startsWith('disc-') ? null : curr))
+              }
+            />
           </div>
         </section>
 
@@ -1673,74 +1717,83 @@ export function GameScreen({
 
         {/* Your Dungeon Mat */}
         <section className="dungeon-mat landscape-mat landscape-order-2 flex min-h-0 flex-1 flex-col justify-between rounded-2xl p-2 sm:rounded-3xl sm:p-2.5">
-          <div className="landscape-table-row flex min-h-0 flex-1 flex-wrap items-center justify-center gap-1.5 py-0.5 sm:gap-3">
-            <AnimatePresence mode="popLayout">
-              {me.table.map((played) => {
-                const isMagoWithoutBasic =
-                  placing && played.card.defId === 'mago' && placementStats.magoWarning
-                const isTarget = myTurn && legal.includes(played.card.uid)
-                return (
-                  <CardView
-                    key={played.card.uid}
-                    defId={played.card.defId}
-                    faceUp
-                    warningBadge={isMagoWithoutBasic ? '⚠️ Sin básica' : null}
-                    compact
-                    magoBonus={played.magoBonus}
-                    dualMode={played.dualMode}
-                    blocked={played.blocked}
-                    vfx={cardVfx[played.card.uid] ?? null}
-                    callout={cardCallouts[played.card.uid] ?? null}
-                    sourceActive={sourceUid === played.card.uid}
-                    selected={isTarget}
-                    onHoverChange={(over) =>
-                      over
-                        ? setHoveredCard({
-                            uid: played.card.uid,
-                            defId: played.card.defId,
-                            magoBonus: played.magoBonus,
-                            dualMode: played.dualMode,
-                            blocked: played.blocked,
-                          })
-                        : clearCardHover(played.card.uid)
-                    }
-                    onClick={
-                      isTarget
-                        ? () =>
-                            onAction({
-                              type: 'CHOOSE_TARGET',
-                              player: viewer,
+          <div className="landscape-table-row grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1.5 py-0.5 sm:gap-3">
+            <DrawDeckPile count={me.deck.length} pulseDelta={deckPulses[viewer]} />
+            <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2.5">
+              <AnimatePresence mode="popLayout">
+                {me.table.map((played) => {
+                  const isMagoWithoutBasic =
+                    placing && played.card.defId === 'mago' && placementStats.magoWarning
+                  const isTarget = myTurn && legal.includes(played.card.uid)
+                  return (
+                    <CardView
+                      key={played.card.uid}
+                      defId={played.card.defId}
+                      faceUp
+                      warningBadge={isMagoWithoutBasic ? '⚠️ Sin básica' : null}
+                      compact
+                      magoBonus={played.magoBonus}
+                      dualMode={played.dualMode}
+                      blocked={played.blocked}
+                      vfx={cardVfx[played.card.uid] ?? null}
+                      callout={cardCallouts[played.card.uid] ?? null}
+                      sourceActive={sourceUid === played.card.uid}
+                      selected={isTarget}
+                      onHoverChange={(over) =>
+                        over
+                          ? setHoveredCard({
                               uid: played.card.uid,
+                              defId: played.card.defId,
+                              magoBonus: played.magoBonus,
+                              dualMode: played.dualMode,
+                              blocked: played.blocked,
                             })
-                        : () => {
-                            playClick()
-                            setInspectedCard(played.card.defId)
-                          }
-                    }
-                  />
-                )
-              })}
-            </AnimatePresence>
-            {me.table.length === 0 && (
-              <p className="font-display text-[11px] font-bold tracking-wider text-white/45 sm:text-xs">
-                ELIGE UNA CARTA DE TU MANO Y PULSA JUGAR
-              </p>
-            )}
+                          : clearCardHover(played.card.uid)
+                      }
+                      onClick={
+                        isTarget
+                          ? () =>
+                              onAction({
+                                type: 'CHOOSE_TARGET',
+                                player: viewer,
+                                uid: played.card.uid,
+                              })
+                          : () => {
+                              playClick()
+                              setInspectedCard(played.card.defId)
+                            }
+                      }
+                    />
+                  )
+                })}
+              </AnimatePresence>
+              {me.table.length === 0 && (
+                <p className="text-center font-display text-[10px] font-bold tracking-wider text-white/45 sm:text-xs">
+                  MARCA CARTAS Y PULSA JUGAR
+                </p>
+              )}
+            </div>
+            <DiscardPile
+              cards={me.discard}
+              onClick={() => {
+                playClick()
+                setDiscardOwner(viewer)
+              }}
+              onHoverTop={(top) =>
+                top
+                  ? setHoveredCard({ uid: `disc-${top.uid}`, defId: top.defId })
+                  : setHoveredCard((curr) => (curr?.uid.startsWith('disc-') ? null : curr))
+              }
+            />
           </div>
           <PlayerBar
             name={me.name}
             lives={displayedLives(viewer)}
             maxLives={state.maxLives}
             lifeDelta={lifeDeltas[viewer]}
-            deck={me.deck.length}
-            discard={me.discard.length}
             initiative={state.initiative === viewer}
             stood={me.stood && placing}
             handCount={me.hand.length}
-            onDiscard={() => {
-              playClick()
-              setDiscardOwner(viewer)
-            }}
           />
         </section>
 
@@ -2383,26 +2436,20 @@ function PlayerBar({
   lives,
   maxLives,
   lifeDelta,
-  deck,
-  discard,
   initiative,
   stood,
   handCount,
-  onDiscard,
 }: {
   name: string
   lives: number
   maxLives: number
   lifeDelta: { id: number; amount: number } | null
-  deck: number
-  discard: number
   initiative: boolean
   stood: boolean
   handCount: number
-  onDiscard: () => void
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-2xl border-2 border-[#0d0b0e] bg-[#d5e0d9] px-2.5 py-1.5 text-[#0d0b0e] shadow-[3px_3px_0_#0d0b0e]">
+    <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-2xl border-2 border-[#0d0b0e] bg-[#d5e0d9] px-2.5 py-1 text-[#0d0b0e] shadow-[3px_3px_0_#0d0b0e]">
       <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
         <span className="font-display text-sm font-extrabold sm:text-base">{name}</span>
         {initiative && (
@@ -2417,21 +2464,9 @@ function PlayerBar({
         )}
         <Lives value={lives} maxLives={maxLives} delta={lifeDelta} />
       </div>
-      <div className="flex items-center gap-1.5 text-[11px] font-extrabold sm:text-xs">
-        <span className="rounded-lg border border-[#0d0b0e]/40 bg-black/10 px-2 py-0.5">
-          🃏 {deck}
-        </span>
-        <span className="rounded-lg border border-[#0d0b0e]/40 bg-black/10 px-2 py-0.5">
-          🖐️ {handCount}
-        </span>
-        <button
-          type="button"
-          className="comic-btn rounded-lg bg-[#26202a] px-2 py-0.5 font-display text-[11px] font-extrabold text-[#e8f0eb]"
-          onClick={onDiscard}
-        >
-          🗑️ {discard}
-        </button>
-      </div>
+      <span className="rounded-lg border border-[#0d0b0e]/40 bg-black/10 px-2 py-0.5 text-[11px] font-extrabold sm:text-xs">
+        🖐️ {handCount}
+      </span>
     </div>
   )
 }

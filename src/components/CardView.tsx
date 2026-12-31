@@ -146,7 +146,7 @@ export function CardView({
   const size = large
     ? 'landscape-card-large w-44 sm:w-56 aspect-[709/1004]'
     : compact
-      ? 'landscape-card-compact w-[4.05rem] sm:w-[5.3rem] lg:w-[5.9rem] aspect-[709/1004]'
+      ? 'landscape-card-compact w-[3.7rem] sm:w-[5.15rem] lg:w-[5.8rem] aspect-[709/1004]'
       : 'landscape-card-hand w-[4.75rem] sm:w-[6.25rem] lg:w-[7rem] aspect-[709/1004]'
 
   const interactive = Boolean(onClick)
@@ -212,11 +212,11 @@ export function CardView({
         {callout && (
           <motion.div
             key={callout.id}
-            initial={{ opacity: 0, y: 12, scale: 0.45, rotate: -14 }}
-            animate={{ opacity: 1, y: -22, scale: 1.06, rotate: -4 }}
-            exit={{ opacity: 0, y: -42, scale: 0.85 }}
+            initial={{ opacity: 0, y: 8, scale: 0.5, rotate: -10 }}
+            animate={{ opacity: 1, y: -12, scale: 1.04, rotate: -3 }}
+            exit={{ opacity: 0, y: -24, scale: 0.85 }}
             transition={{ type: 'spring', stiffness: 460, damping: 18 }}
-            className={`pointer-events-none absolute -top-3 left-1/2 z-40 -translate-x-1/2 whitespace-nowrap rounded-xl border-2 px-2.5 py-0.5 font-display text-xs font-extrabold tracking-wide sm:text-sm ${calloutClasses(callout.tone)}`}
+            className={`pointer-events-none absolute top-0 left-1/2 z-40 -translate-x-1/2 whitespace-nowrap rounded-xl border-2 px-2 py-0.5 font-display text-[11px] font-extrabold tracking-wide sm:text-xs ${calloutClasses(callout.tone)}`}
           >
             {callout.text}
           </motion.div>
