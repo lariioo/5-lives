@@ -5,6 +5,7 @@ import type { ExpansionFlags, GameMode } from '../engine/types.ts'
 interface MenuScreenProps {
   onStart: (mode: GameMode, expansions: ExpansionFlags) => void
   onRules: () => void
+  onOpenArt: () => void
 }
 
 const EXPANSIONS: { key: keyof ExpansionFlags; label: string; hint: string }[] = [
@@ -15,7 +16,7 @@ const EXPANSIONS: { key: keyof ExpansionFlags; label: string; hint: string }[] =
   { key: 'bestOf3', label: 'Mejor de 3', hint: 'Rondas cortas hasta 2 puntos.' },
 ]
 
-export function MenuScreen({ onStart, onRules }: MenuScreenProps) {
+export function MenuScreen({ onStart, onRules, onOpenArt }: MenuScreenProps) {
   const [mode, setMode] = useState<GameMode>('bot')
   const [expansions, setExpansions] = useState<ExpansionFlags>(DEFAULT_EXPANSIONS)
 
@@ -66,12 +67,21 @@ export function MenuScreen({ onStart, onRules }: MenuScreenProps) {
 
         <div className="mt-6 flex flex-wrap gap-3">
           <button
-            className="rounded-full bg-[#d6453d] px-6 py-3 font-display text-lg text-white"
+            className="rounded-full bg-[#d6453d] px-6 py-3 font-display text-lg text-white shadow-lg transition hover:scale-105"
             onClick={() => onStart(mode, expansions)}
           >
             Empezar partida
           </button>
-          <button className="rounded-full bg-[#2a1b12] px-6 py-3 font-display text-lg text-white" onClick={onRules}>
+          <button
+            className="rounded-full bg-[#f6c94c] px-5 py-3 font-display text-lg text-[#2a1b12] shadow transition hover:scale-105"
+            onClick={onOpenArt}
+          >
+            🎨 Imágenes de cartas
+          </button>
+          <button
+            className="rounded-full bg-[#2a1b12] px-6 py-3 font-display text-lg text-white transition hover:scale-105"
+            onClick={onRules}
+          >
             Reglas / Ayuda
           </button>
         </div>

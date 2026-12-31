@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { CardArtModal } from './components/CardArtModal.tsx'
 import { GameScreen } from './components/GameScreen.tsx'
 import { MenuScreen } from './components/MenuScreen.tsx'
 import { RulesModal } from './components/RulesModal.tsx'
@@ -7,6 +8,7 @@ import { useGame } from './hooks/useGame.ts'
 export default function App() {
   const game = useGame()
   const [rules, setRules] = useState(false)
+  const [artOpen, setArtOpen] = useState(false)
 
   return (
     <>
@@ -20,6 +22,7 @@ export default function App() {
             )
           }
           onRules={() => setRules(true)}
+          onOpenArt={() => setArtOpen(true)}
         />
       ) : (
         <GameScreen
@@ -30,10 +33,12 @@ export default function App() {
           onAction={game.dispatch}
           onConfirmPrivacy={game.confirmPrivacy}
           onRules={() => setRules(true)}
+          onOpenArt={() => setArtOpen(true)}
           onExit={game.reset}
         />
       )}
       {rules && <RulesModal onClose={() => setRules(false)} />}
+      {artOpen && <CardArtModal onClose={() => setArtOpen(false)} />}
     </>
   )
 }

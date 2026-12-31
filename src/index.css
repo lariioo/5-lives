@@ -24,21 +24,114 @@ body {
   font-family: var(--font-sans);
   color: var(--color-cream);
   background:
-    radial-gradient(circle at top, #2d6a4f 0%, transparent 42%),
-    linear-gradient(180deg, #163528 0%, #0d1c16 100%);
+    radial-gradient(circle at 50% -10%, rgba(74, 178, 128, 0.26) 0%, transparent 48%),
+    radial-gradient(circle at 85% 95%, rgba(224, 168, 37, 0.12) 0%, transparent 42%),
+    linear-gradient(180deg, #163528 0%, #0b1913 100%);
+  overflow-x: hidden;
 }
 
 button {
   font-family: inherit;
 }
 
+/* Felt casino table with subtle vignette & woven grain */
 .table-felt {
+  position: relative;
   background:
-    radial-gradient(circle at 50% 20%, rgba(255, 255, 255, 0.08), transparent 36%),
+    radial-gradient(circle at 50% 25%, rgba(255, 255, 255, 0.09), transparent 45%),
     repeating-linear-gradient(
       45deg,
-      rgba(255, 255, 255, 0.015) 0 8px,
-      transparent 8px 16px
+      rgba(255, 255, 255, 0.018) 0 6px,
+      transparent 6px 12px
     ),
-    linear-gradient(180deg, #246246, #173f2f);
+    linear-gradient(180deg, #256448 0%, #163d2d 100%);
+  box-shadow:
+    inset 0 2px 18px rgba(255, 255, 255, 0.08),
+    inset 0 -10px 26px rgba(0, 0, 0, 0.4),
+    0 12px 30px rgba(0, 0, 0, 0.42);
+}
+
+/* 3D Card flip helpers */
+.card-perspective {
+  perspective: 900px;
+}
+
+.card-3d-inner {
+  transform-style: preserve-3d;
+}
+
+.card-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.card-face-back {
+  transform: rotateY(180deg);
+}
+
+/* Balatro-style animated subtle diagonal card pattern */
+.card-pattern {
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.16) 1px, transparent 1px),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(255, 255, 255, 0.05) 0 6px,
+      transparent 6px 12px
+    );
+  background-size: 14px 14px, auto;
+}
+
+/* Ornate card back diamond lattice */
+.card-back-pattern {
+  background:
+    repeating-linear-gradient(
+      45deg,
+      rgba(240, 212, 138, 0.12) 0 2px,
+      transparent 2px 12px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(240, 212, 138, 0.12) 0 2px,
+      transparent 2px 12px
+    ),
+    radial-gradient(circle at 30% 20%, #9b2247, #3d0f21 75%);
+}
+
+/* Targetable pulsing gold halo */
+@keyframes targetPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 3px #f6c94c, 0 0 22px 4px rgba(246, 201, 76, 0.65);
+  }
+  50% {
+    box-shadow: 0 0 0 5px #fff0a8, 0 0 32px 10px rgba(246, 201, 76, 0.9);
+  }
+}
+
+.card-target-glow {
+  animation: targetPulse 1.05s ease-in-out infinite;
+}
+
+/* Balatro scoreboard fire pulse when attack/defense is high */
+@keyframes scoreHeat {
+  0%, 100% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 8px rgba(255, 110, 64, 0.55));
+  }
+  50% {
+    transform: scale(1.04);
+    filter: drop-shadow(0 0 16px rgba(255, 180, 50, 0.9));
+  }
+}
+
+.score-hot {
+  animation: scoreHeat 0.9s ease-in-out infinite;
+}
+
+/* Blocked diagonal stripes */
+.blocked-stripes {
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(214, 69, 61, 0.25) 0 8px,
+    rgba(15, 10, 10, 0.45) 8px 16px
+  );
 }
