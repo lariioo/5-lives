@@ -12,6 +12,7 @@ import {
   type PlayerId,
 } from '../engine/index.ts'
 import {
+  buildModeSummary,
   clearRoomCodeFromUrl,
   OnlineSession,
   roleToPlayerId,
@@ -25,6 +26,7 @@ export interface OnlineUiState {
   phase: OnlinePhase
   role: OnlineRole | null
   roomCode: string
+  roomPassword: string
   statusMessage: string
   myRematchReady: boolean
   rivalRematchReady: boolean
@@ -34,6 +36,7 @@ const INITIAL_ONLINE: OnlineUiState = {
   phase: 'idle',
   role: null,
   roomCode: '',
+  roomPassword: '',
   statusMessage: '',
   myRematchReady: false,
   rivalRematchReady: false,
@@ -191,8 +194,14 @@ export function useGame() {
   )
 
   const hostOnline = useCallback(
-    (hostName: string, expansions: ExpansionFlags, custom?: CustomRules) => {
+    (
+      hostName: string,
+      expansions: ExpansionFlags,
+      custom?: CustomRules,
+      password = '',
+    ) => {
       const cleanName = hostName.trim() || 'Anfitrión'
+      const cleanPassword = password.trim()
       savePlayerName(cleanName)
       clearRoomCodeFromUrl()
       stateRef.current = null
@@ -200,19 +209,24 @@ export function useGame() {
       setPrivacyFor(null)
       setBotPaused(false)
       const session = createSession('host')
+      setOnline((prev) => ({ ...prev, roomPassword: cleanPassword }))
       hostConfigRef.current = {
         hostName: cleanName,
         guestName: 'Invitado',
         expansions,
         custom,
       }
-      session.hostRoom()
+      session.hostRoom({
+        hostName: cleanName,
+        modeSummary: buildModeSummary(expansions, custom),
+        password: cleanPassword,
+      })
     },
     [createSession],
   )
 
   const joinOnline = useCallback(
-    (roomCode: string, guestName: string) => {
+    (roomCode: string, guestName: string, password = '') => {
       const cleanName = guestName.trim() || 'Invitado'
       savePlayerName(cleanName)
       clearRoomCodeFromUrl()
@@ -221,10 +235,14 @@ export function useGame() {
       setPrivacyFor(null)
       setBotPaused(false)
       const session = createSession('guest')
-      session.joinRoom(roomCode, cleanName)
+      session.joinRoom(roomCode, cleanName, password)
     },
     [createSession],
   )
+
+  const submitOnlinePassword = useCallback((password: string) => {
+    sessionRef.current?.submitPassword(password)
+  }, [])
 
   const requestRematch = useCallback(() => {
     const session = sessionRef.current
@@ -318,6 +336,7 @@ export function useGame() {
     start,
     hostOnline,
     joinOnline,
+    submitOnlinePassword,
     requestRematch,
     online,
     reset,

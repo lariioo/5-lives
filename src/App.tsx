@@ -31,7 +31,11 @@ export default function App() {
           onExit={game.reset}
         />
       ) : inOnlineLobby ? (
-        <OnlineLobbyScreen online={game.online} onCancel={game.reset} />
+        <OnlineLobbyScreen
+          online={game.online}
+          onSubmitPassword={game.submitOnlinePassword}
+          onCancel={game.reset}
+        />
       ) : (
         <MenuScreen
           onStart={(mode, expansions, custom) =>

@@ -5,11 +5,17 @@ import { playBuff, playClick } from '../utils/sound.ts'
 
 interface OnlineLobbyScreenProps {
   online: OnlineUiState
+  onSubmitPassword: (password: string) => void
   onCancel: () => void
 }
 
-export function OnlineLobbyScreen({ online, onCancel }: OnlineLobbyScreenProps) {
+export function OnlineLobbyScreen({
+  online,
+  onSubmitPassword,
+  onCancel,
+}: OnlineLobbyScreenProps) {
   const [copied, setCopied] = useState<'code' | 'link' | null>(null)
+  const [passwordInput, setPasswordInput] = useState('')
   const inviteUrl = online.roomCode ? buildInviteUrl(online.roomCode) : ''
   const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function'
 
@@ -38,17 +44,26 @@ export function OnlineLobbyScreen({ online, onCancel }: OnlineLobbyScreenProps) 
   }
 
   const isError = online.phase === 'error' || online.phase === 'disconnected'
+  const isAuthPrompt = online.phase === 'auth_required'
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col justify-center px-3 py-6">
       <div className="dungeon-mat rounded-[1.8rem] p-4 sm:p-6">
         <div className="stone-plaque rounded-2xl p-5 text-center">
           <span
-            className={`comic-box-sm inline-block rounded-lg px-3 py-0.5 font-display text-xs font-extrabold tracking-widest text-white ${
-              isError ? 'bg-[#dc382e]' : 'bg-[#3f93d6]'
+            className={`comic-box-sm inline-block rounded-lg px-3 py-0.5 font-display text-xs font-extrabold tracking-widest ${
+              isError
+                ? 'bg-[#dc382e] text-white'
+                : isAuthPrompt
+                  ? 'bg-[#ff8c3a] text-[#0d0b0e]'
+                  : 'bg-[#3f93d6] text-white'
             }`}
           >
-            {isError ? 'ERROR DE CONEXIÓN' : 'SALA ONLINE'}
+            {isError
+              ? 'ERROR DE CONEXIÓN'
+              : isAuthPrompt
+                ? '🔒 SALA PROTEGIDA'
+                : 'SALA ONLINE'}
           </span>
 
           {online.role === 'host' && online.roomCode && !isError && (
@@ -58,6 +73,18 @@ export function OnlineLobbyScreen({ online, onCancel }: OnlineLobbyScreenProps) 
               </p>
               <div className="mt-1 inline-flex items-center justify-center rounded-2xl border-[3px] border-[#0d0b0e] bg-[#ff8c3a] px-6 py-2 font-display text-4xl font-extrabold tracking-[0.22em] text-[#0d0b0e] shadow-[4px_4px_0_#0d0b0e]">
                 {online.roomCode}
+              </div>
+
+              <div className="mt-3 flex justify-center">
+                {online.roomPassword ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-xl border-2 border-[#0d0b0e] bg-[#26202a] px-3 py-1 font-display text-xs font-extrabold text-[#ff8c3a]">
+                    🔒 Con contraseña: <span className="text-white">{online.roomPassword}</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 rounded-xl border-2 border-[#0d0b0e] bg-[#64c845] px-3 py-1 font-display text-xs font-extrabold text-[#0d0b0e]">
+                    🔓 Pública · Visible en «Salas activas»
+                  </span>
+                )}
               </div>
 
               <div className="mt-4 flex flex-col gap-2">
@@ -94,10 +121,39 @@ export function OnlineLobbyScreen({ online, onCancel }: OnlineLobbyScreenProps) 
             {online.statusMessage || 'Conectando…'}
           </p>
 
+          {isAuthPrompt && (
+            <form
+              className="mt-4 space-y-2.5"
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (!passwordInput.trim()) return
+                playClick()
+                onSubmitPassword(passwordInput)
+              }}
+            >
+              <input
+                type="password"
+                autoFocus
+                maxLength={24}
+                value={passwordInput}
+                onChange={(e) => setPasswordInput(e.target.value)}
+                placeholder="Escribe la contraseña…"
+                className="w-full rounded-xl border-2 border-[#0d0b0e] bg-[#e8f0eb] px-3 py-2.5 text-center font-display text-sm font-extrabold text-[#0d0b0e] focus:outline-none focus:ring-2 focus:ring-[#ff8c3a]"
+              />
+              <button
+                type="submit"
+                disabled={!passwordInput.trim()}
+                className="comic-btn w-full rounded-xl bg-[#64c845] px-4 py-2.5 font-display text-sm font-extrabold text-[#0d0b0e] disabled:opacity-45"
+              >
+                🔓 Entrar en la sala {online.roomCode}
+              </button>
+            </form>
+          )}
+
           {online.phase === 'waiting' && (
             <p className="mt-1 text-xs font-bold text-[#3b323b]">
-              En cuanto tu rival abra el enlace o introduzca el código, la partida empezará al
-              instante.
+              Tu rival puede entrar directamente desde «Salas activas», abriendo el enlace o
+              introduciendo el código.
             </p>
           )}
 
@@ -109,7 +165,7 @@ export function OnlineLobbyScreen({ online, onCancel }: OnlineLobbyScreenProps) 
             }}
             className="comic-btn mt-5 w-full rounded-2xl bg-[#26202a] px-5 py-2.5 font-display text-sm font-extrabold text-white"
           >
-            {isError ? 'Volver al menú' : 'Cancelar sala'}
+            {isError || isAuthPrompt ? 'Volver al menú' : 'Cancelar sala'}
           </button>
         </div>
       </div>

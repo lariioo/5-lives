@@ -61,7 +61,7 @@ function buildPacket(headerByte: number, bodyParts: (Uint8Array | number[])[]): 
 export interface MqttWsOptions {
   url: string
   clientId: string
-  will?: { topic: string; payload: string }
+  will?: { topic: string; payload: string; retain?: boolean }
   onConnect: () => void
   onSubscribed?: () => void
   onMessage: (topic: string, payload: string) => void
@@ -124,8 +124,12 @@ export class MqttWsClient {
   private sendConnect(): void {
     const protoName = encodeUtf8String('MQTT')
     const protoLevel = [4] // MQTT 3.1.1
-    const hasWill = Boolean(this.options.will)
-    const connectFlags = [hasWill ? 0x06 : 0x02] // CleanSession (+ WillFlag QoS0)
+    let flags = 0x02 // CleanSession
+    if (this.options.will) {
+      flags |= 0x04 // WillFlag (QoS 0)
+      if (this.options.will.retain) flags |= 0x20 // WillRetain
+    }
+    const connectFlags = [flags]
     const keepAlive = [0, 30] // 30 seconds
     const clientIdBytes = encodeUtf8String(this.options.clientId)
 
@@ -156,9 +160,10 @@ export class MqttWsClient {
     this.sendRaw(packet)
   }
 
-  publish(topic: string, payload: string): void {
+  publish(topic: string, payload: string, retain = false): void {
     if (!this.connected) return
-    const packet = buildPacket(0x30, [
+    const header = retain ? 0x31 : 0x30
+    const packet = buildPacket(header, [
       encodeUtf8String(topic),
       encoder.encode(payload),
     ])

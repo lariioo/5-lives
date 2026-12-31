@@ -1,17 +1,25 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { DEFAULT_CUSTOM_RULES, DEFAULT_EXPANSIONS } from '../engine/setup.ts'
 import type { CustomRules, ExpansionFlags, GameMode } from '../engine/types.ts'
 import {
   getRoomCodeFromUrl,
   loadSavedPlayerName,
+  LobbyBrowser,
   sanitizeRoomCode,
+  type LobbyBrowserStatus,
+  type PublicRoomListing,
 } from '../utils/online.ts'
 import { playClick } from '../utils/sound.ts'
 
 interface MenuScreenProps {
   onStart: (mode: GameMode, expansions: ExpansionFlags, custom: CustomRules) => void
-  onHostOnline: (hostName: string, expansions: ExpansionFlags, custom: CustomRules) => void
-  onJoinOnline: (roomCode: string, guestName: string) => void
+  onHostOnline: (
+    hostName: string,
+    expansions: ExpansionFlags,
+    custom: CustomRules,
+    password: string,
+  ) => void
+  onJoinOnline: (roomCode: string, guestName: string, password?: string) => void
   onRules: () => void
   onOpenArt: () => void
 }
@@ -93,12 +101,25 @@ export function MenuScreen({
 }: MenuScreenProps) {
   const initialInviteCode = getRoomCodeFromUrl()
   const [mode, setMode] = useState<GameMode>(initialInviteCode ? 'online' : 'bot')
-  const [onlineTab, setOnlineTab] = useState<'host' | 'join'>(initialInviteCode ? 'join' : 'host')
+  const [onlineTab, setOnlineTab] = useState<'host' | 'join'>('join')
   const [playerName, setPlayerName] = useState(() => loadSavedPlayerName())
   const [roomCode, setRoomCode] = useState(() => initialInviteCode ?? '')
+  const [hostPassword, setHostPassword] = useState('')
+  const [activeRooms, setActiveRooms] = useState<PublicRoomListing[]>([])
+  const [lobbyStatus, setLobbyStatus] = useState<LobbyBrowserStatus>('connecting')
+  const [unlockingRoom, setUnlockingRoom] = useState<string | null>(null)
+  const [roomPasswordInput, setRoomPasswordInput] = useState('')
   const [expansions, setExpansions] = useState<ExpansionFlags>(DEFAULT_EXPANSIONS)
   const [custom, setCustom] = useState<CustomRules>(DEFAULT_CUSTOM_RULES)
   const menuImgSrc = `${import.meta.env.BASE_URL}menu.png`
+
+  useEffect(() => {
+    if (mode !== 'online') return
+    const browser = new LobbyBrowser(setActiveRooms, setLobbyStatus)
+    return () => {
+      browser.close()
+    }
+  }, [mode])
 
   const totalStartingHand = custom.startWithBasics
     ? 6 + custom.startingSpecials
@@ -115,9 +136,11 @@ export function MenuScreen({
     playClick()
     if (mode === 'online') {
       if (onlineTab === 'host') {
-        onHostOnline(playerName, expansions, custom)
-      } else {
+        onHostOnline(playerName, expansions, custom, hostPassword)
+      } else if (joinCodeValid) {
         onJoinOnline(roomCode, playerName)
+      } else {
+        setOnlineTab('host')
       }
       return
     }
@@ -205,11 +228,11 @@ export function MenuScreen({
             <strong className="block font-display text-sm font-extrabold sm:text-xl">
               🌐 Online
             </strong>
-            <p className="mt-0.5 hidden text-xs font-bold sm:block">Con código o enlace.</p>
+            <p className="mt-0.5 hidden text-xs font-bold sm:block">Salas activas o código.</p>
           </button>
         </div>
 
-        {/* Online Room Setup Panel */}
+        {/* Online Room Setup & Active Rooms Panel */}
         {mode === 'online' && (
           <div className="mt-4 rounded-2xl border-[3px] border-[#0d0b0e] bg-[#2a232d]/95 p-3.5 shadow-[4px_4px_0_#0d0b0e]">
             {initialInviteCode && onlineTab === 'join' && (
@@ -224,6 +247,25 @@ export function MenuScreen({
                 type="button"
                 onClick={() => {
                   playClick()
+                  setOnlineTab('join')
+                }}
+                className={`comic-btn flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 font-display text-xs font-extrabold sm:text-sm ${
+                  onlineTab === 'join'
+                    ? 'bg-[#3f93d6] text-white'
+                    : 'bg-[#d5e0d9] text-[#0d0b0e] opacity-85'
+                }`}
+              >
+                <span>🌐 Salas activas</span>
+                {activeRooms.length > 0 && (
+                  <span className="rounded-md border border-[#0d0b0e] bg-[#64c845] px-1.5 py-0.2 text-[11px] font-extrabold text-[#0d0b0e]">
+                    {activeRooms.length}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  playClick()
                   setOnlineTab('host')
                 }}
                 className={`comic-btn rounded-xl px-3 py-2 font-display text-xs font-extrabold sm:text-sm ${
@@ -234,60 +276,209 @@ export function MenuScreen({
               >
                 🏠 Crear sala
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  playClick()
-                  setOnlineTab('join')
-                }}
-                className={`comic-btn rounded-xl px-3 py-2 font-display text-xs font-extrabold sm:text-sm ${
-                  onlineTab === 'join'
-                    ? 'bg-[#3f93d6] text-white'
-                    : 'bg-[#d5e0d9] text-[#0d0b0e] opacity-85'
-                }`}
-              >
-                🔑 Unirse con código
-              </button>
             </div>
 
-            <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
-              <label className="block">
-                <span className="font-display text-xs font-extrabold text-[#d5e0d9]">
-                  Tu nombre
-                </span>
-                <input
-                  type="text"
-                  maxLength={18}
-                  value={playerName}
-                  onChange={(e) => setPlayerName(e.target.value)}
-                  placeholder={onlineTab === 'host' ? 'Ej. Roger' : 'Ej. Marc'}
-                  className="mt-1 w-full rounded-xl border-2 border-[#0d0b0e] bg-[#e8f0eb] px-3 py-2 font-display text-sm font-extrabold text-[#0d0b0e] focus:outline-none focus:ring-2 focus:ring-[#ff8c3a]"
-                />
-              </label>
-
-              {onlineTab === 'join' ? (
+            {onlineTab === 'host' ? (
+              <div className="mt-3 space-y-2.5">
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="font-display text-xs font-extrabold text-[#d5e0d9]">
+                      Tu nombre
+                    </span>
+                    <input
+                      type="text"
+                      maxLength={18}
+                      value={playerName}
+                      onChange={(e) => setPlayerName(e.target.value)}
+                      placeholder="Ej. Roger"
+                      className="mt-1 w-full rounded-xl border-2 border-[#0d0b0e] bg-[#e8f0eb] px-3 py-2 font-display text-sm font-extrabold text-[#0d0b0e] focus:outline-none focus:ring-2 focus:ring-[#ff8c3a]"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="font-display text-xs font-extrabold text-[#d5e0d9]">
+                      🔒 Contraseña (opcional)
+                    </span>
+                    <input
+                      type="text"
+                      maxLength={24}
+                      value={hostPassword}
+                      onChange={(e) => setHostPassword(e.target.value)}
+                      placeholder="Sin contraseña (pública)"
+                      className="mt-1 w-full rounded-xl border-2 border-[#0d0b0e] bg-[#e8f0eb] px-3 py-2 font-display text-sm font-extrabold text-[#0d0b0e] focus:outline-none focus:ring-2 focus:ring-[#ff8c3a]"
+                    />
+                  </label>
+                </div>
+                <p className="rounded-xl border-2 border-[#0d0b0e] bg-black/30 px-3 py-2 text-xs font-bold text-[#d5e0d9]/90">
+                  Tu sala aparecerá automáticamente en <strong>Salas activas</strong>. Si pones
+                  contraseña, solo podrá entrar quien la conozca.
+                </p>
+              </div>
+            ) : (
+              <div className="mt-3 space-y-3">
                 <label className="block">
                   <span className="font-display text-xs font-extrabold text-[#d5e0d9]">
-                    Código de sala
+                    Tu nombre
                   </span>
                   <input
                     type="text"
-                    maxLength={8}
-                    value={roomCode}
-                    onChange={(e) => setRoomCode(sanitizeRoomCode(e.target.value))}
-                    placeholder="Ej. K7M4P"
-                    className="mt-1 w-full rounded-xl border-2 border-[#0d0b0e] bg-[#e8f0eb] px-3 py-2 font-display text-sm font-extrabold uppercase tracking-[0.2em] text-[#0d0b0e] focus:outline-none focus:ring-2 focus:ring-[#3f93d6]"
+                    maxLength={18}
+                    value={playerName}
+                    onChange={(e) => setPlayerName(e.target.value)}
+                    placeholder="Ej. Marc"
+                    className="mt-1 w-full rounded-xl border-2 border-[#0d0b0e] bg-[#e8f0eb] px-3 py-2 font-display text-sm font-extrabold text-[#0d0b0e] focus:outline-none focus:ring-2 focus:ring-[#3f93d6]"
                   />
                 </label>
-              ) : (
-                <div className="flex items-end">
-                  <p className="rounded-xl border-2 border-[#0d0b0e] bg-black/30 px-3 py-2 text-xs font-bold text-[#d5e0d9]/90">
-                    Las expansiones y reglas personalizadas que elijas abajo se aplicarán para
-                    ambos jugadores.
-                  </p>
+
+                {/* Live Active Rooms List */}
+                <div className="rounded-xl border-2 border-[#0d0b0e] bg-black/30 p-2.5">
+                  <div className="mb-2 flex items-center justify-between gap-2 px-0.5">
+                    <span className="font-display text-xs font-extrabold tracking-wide text-[#ff8c3a]">
+                      SALAS ACTIVAS AHORA MISMO
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#d5e0d9]/80">
+                      <span
+                        className={`h-2 w-2 rounded-full ${
+                          lobbyStatus === 'ready'
+                            ? 'animate-pulse bg-[#64c845]'
+                            : lobbyStatus === 'error'
+                              ? 'bg-[#dc382e]'
+                              : 'animate-pulse bg-[#ff8c3a]'
+                        }`}
+                      />
+                      {lobbyStatus === 'ready'
+                        ? 'En directo'
+                        : lobbyStatus === 'error'
+                          ? 'Sin conexión'
+                          : 'Buscando…'}
+                    </span>
+                  </div>
+
+                  {activeRooms.length === 0 ? (
+                    <p className="rounded-lg bg-black/25 px-3 py-3 text-center text-xs font-bold text-[#d5e0d9]/75">
+                      {lobbyStatus === 'connecting'
+                        ? 'Buscando salas abiertas…'
+                        : lobbyStatus === 'error'
+                          ? 'No se pudo consultar la lista. Puedes entrar con un código abajo.'
+                          : 'No hay ninguna sala abierta ahora mismo. ¡Crea una o únete con un código!'}
+                    </p>
+                  ) : (
+                    <div className="max-h-56 space-y-2 overflow-y-auto pr-0.5">
+                      {activeRooms.map((room) => {
+                        const isUnlocking = unlockingRoom === room.code
+                        return (
+                          <div
+                            key={room.code}
+                            className="rounded-xl border-2 border-[#0d0b0e] bg-[#d5e0d9] p-2.5 text-[#0d0b0e] shadow-[2px_2px_0_#0d0b0e]"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <strong className="truncate font-display text-sm font-extrabold">
+                                    {room.hostName}
+                                  </strong>
+                                  <span className="rounded-md border border-[#0d0b0e] bg-[#26202a] px-1.5 py-0.2 font-display text-[10px] font-extrabold tracking-wider text-white">
+                                    {room.code}
+                                  </span>
+                                  {room.hasPassword ? (
+                                    <span className="rounded-md border border-[#0d0b0e] bg-[#ff8c3a] px-1.5 py-0.2 font-display text-[10px] font-extrabold text-[#0d0b0e]">
+                                      🔒 Privada
+                                    </span>
+                                  ) : (
+                                    <span className="rounded-md border border-[#0d0b0e] bg-[#64c845] px-1.5 py-0.2 font-display text-[10px] font-extrabold text-[#0d0b0e]">
+                                      🔓 Pública
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="mt-0.5 truncate text-xs font-bold text-[#3b323b]">
+                                  {room.modeSummary}
+                                </p>
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  playClick()
+                                  if (room.hasPassword) {
+                                    setUnlockingRoom(isUnlocking ? null : room.code)
+                                    setRoomPasswordInput('')
+                                  } else {
+                                    onJoinOnline(room.code, playerName)
+                                  }
+                                }}
+                                className={`comic-btn shrink-0 rounded-xl px-3.5 py-1.5 font-display text-xs font-extrabold ${
+                                  room.hasPassword
+                                    ? 'bg-[#ff8c3a] text-[#0d0b0e]'
+                                    : 'bg-[#64c845] text-[#0d0b0e]'
+                                }`}
+                              >
+                                {room.hasPassword ? (isUnlocking ? 'Cerrar' : '🔒 Entrar') : 'Entrar'}
+                              </button>
+                            </div>
+
+                            {isUnlocking && (
+                              <form
+                                className="mt-2 flex gap-1.5"
+                                onSubmit={(e) => {
+                                  e.preventDefault()
+                                  if (!roomPasswordInput.trim()) return
+                                  playClick()
+                                  onJoinOnline(room.code, playerName, roomPasswordInput)
+                                }}
+                              >
+                                <input
+                                  type="password"
+                                  autoFocus
+                                  maxLength={24}
+                                  value={roomPasswordInput}
+                                  onChange={(e) => setRoomPasswordInput(e.target.value)}
+                                  placeholder="Contraseña de la sala…"
+                                  className="min-w-0 flex-1 rounded-lg border-2 border-[#0d0b0e] bg-white px-2.5 py-1.5 font-display text-xs font-extrabold text-[#0d0b0e] focus:outline-none focus:ring-2 focus:ring-[#3f93d6]"
+                                />
+                                <button
+                                  type="submit"
+                                  disabled={!roomPasswordInput.trim()}
+                                  className="comic-btn shrink-0 rounded-lg bg-[#3f93d6] px-3 py-1.5 font-display text-xs font-extrabold text-white disabled:opacity-45"
+                                >
+                                  Entrar
+                                </button>
+                              </form>
+                            )}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
+
+                {/* Direct Room Code fallback */}
+                <div className="flex flex-col gap-1.5 sm:flex-row sm:items-end">
+                  <label className="block flex-1">
+                    <span className="font-display text-xs font-extrabold text-[#d5e0d9]">
+                      ¿Tienes un código de sala?
+                    </span>
+                    <input
+                      type="text"
+                      maxLength={8}
+                      value={roomCode}
+                      onChange={(e) => setRoomCode(sanitizeRoomCode(e.target.value))}
+                      placeholder="Ej. H7M4P"
+                      className="mt-1 w-full rounded-xl border-2 border-[#0d0b0e] bg-[#e8f0eb] px-3 py-2 font-display text-sm font-extrabold uppercase tracking-[0.2em] text-[#0d0b0e] focus:outline-none focus:ring-2 focus:ring-[#3f93d6]"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    disabled={!joinCodeValid}
+                    onClick={() => {
+                      playClick()
+                      onJoinOnline(roomCode, playerName)
+                    }}
+                    className="comic-btn rounded-xl bg-[#3f93d6] px-4 py-2 font-display text-sm font-extrabold text-white disabled:opacity-40"
+                  >
+                    🔑 Unirse
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -507,14 +698,15 @@ export function MenuScreen({
         <div className="mt-5 flex flex-col gap-2.5 sm:flex-row sm:items-center">
           <button
             type="button"
-            disabled={mode === 'online' && onlineTab === 'join' && !joinCodeValid}
-            className="comic-btn flex-1 rounded-2xl bg-[#dc382e] px-6 py-3.5 font-display text-xl font-extrabold text-white disabled:opacity-45"
+            className="comic-btn flex-1 rounded-2xl bg-[#dc382e] px-6 py-3.5 font-display text-xl font-extrabold text-white"
             onClick={handlePrimaryStart}
           >
             {mode === 'online'
               ? onlineTab === 'host'
                 ? '🌐 Crear sala online'
-                : '🚀 Unirse a la sala'
+                : joinCodeValid
+                  ? `🚀 Unirse a la sala ${sanitizeRoomCode(roomCode)}`
+                  : '🏠 Crear una sala nueva'
               : '⚔️ Empezar partida'}
           </button>
           <div className="grid grid-cols-2 gap-2.5 sm:flex">
