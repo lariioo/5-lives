@@ -111,7 +111,7 @@ export function MenuScreen({
   const [roomPasswordInput, setRoomPasswordInput] = useState('')
   const [expansions, setExpansions] = useState<ExpansionFlags>(DEFAULT_EXPANSIONS)
   const [custom, setCustom] = useState<CustomRules>(DEFAULT_CUSTOM_RULES)
-  const menuImgSrc = `${import.meta.env.BASE_URL}menu.png`
+  const logoImgSrc = `${import.meta.env.BASE_URL}logo.png`
 
   useEffect(() => {
     if (mode !== 'online') return
@@ -152,11 +152,11 @@ export function MenuScreen({
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-4xl flex-col justify-center px-3 py-4 sm:px-6 sm:py-8">
       <div className="dungeon-mat rounded-[1.8rem] p-4 sm:p-6">
-        {/* Hero Header with custom transparent menu.png */}
+        {/* Hero Header with custom logo.png */}
         <div className="stone-plaque flex flex-col items-center gap-3 rounded-2xl p-4 sm:flex-row sm:gap-5 sm:p-5">
           <div className="flex h-28 w-28 shrink-0 items-center justify-center rounded-2xl border-[3px] border-[#0d0b0e] bg-[#ff8c3a]/25 p-1.5 shadow-[4px_4px_0_#0d0b0e] sm:h-36 sm:w-36">
             <img
-              src={menuImgSrc}
+              src={logoImgSrc}
               alt="5 LIVES"
               draggable={false}
               className="h-full w-full select-none object-contain"
