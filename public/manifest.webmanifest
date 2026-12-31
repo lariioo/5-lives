@@ -1,0 +1,25 @@
+{
+  "name": "5 LIVES",
+  "short_name": "5 LIVES",
+  "description": "Juego de cartas de farol, ataque, defensa y efectos especiales en asaltos rápidos.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#15121a",
+  "theme_color": "#1e1a24",
+  "icons": [
+    {
+      "src": "./logo.png",
+      "sizes": "809x809",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./logo.png",
+      "sizes": "809x809",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

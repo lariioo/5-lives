@@ -22,6 +22,8 @@ interface MenuScreenProps {
   onJoinOnline: (roomCode: string, guestName: string, password?: string) => void
   onRules: () => void
   onOpenArt: () => void
+  showInstallButton?: boolean
+  onOpenInstall?: () => void
 }
 
 const EXPANSIONS: {
@@ -98,6 +100,8 @@ export function MenuScreen({
   onJoinOnline,
   onRules,
   onOpenArt,
+  showInstallButton = false,
+  onOpenInstall,
 }: MenuScreenProps) {
   const initialInviteCode = getRoomCodeFromUrl()
   const [mode, setMode] = useState<GameMode>(initialInviteCode ? 'online' : 'bot')
@@ -709,10 +713,14 @@ export function MenuScreen({
                   : '🏠 Crear una sala nueva'
               : '⚔️ Empezar partida'}
           </button>
-          <div className="grid grid-cols-2 gap-2.5 sm:flex">
+          <div
+            className={`grid gap-2 sm:flex ${
+              showInstallButton ? 'grid-cols-3' : 'grid-cols-2'
+            }`}
+          >
             <button
               type="button"
-              className="comic-btn rounded-2xl bg-[#ff8c3a] px-4 py-3 font-display text-sm font-extrabold text-[#0d0b0e] sm:text-base"
+              className="comic-btn rounded-2xl bg-[#ff8c3a] px-3 py-3 font-display text-xs font-extrabold text-[#0d0b0e] sm:px-4 sm:text-base"
               onClick={() => {
                 playClick()
                 onOpenArt()
@@ -722,7 +730,7 @@ export function MenuScreen({
             </button>
             <button
               type="button"
-              className="comic-btn rounded-2xl bg-[#d5e0d9] px-4 py-3 font-display text-sm font-extrabold text-[#0d0b0e] sm:text-base"
+              className="comic-btn rounded-2xl bg-[#d5e0d9] px-3 py-3 font-display text-xs font-extrabold text-[#0d0b0e] sm:px-4 sm:text-base"
               onClick={() => {
                 playClick()
                 onRules()
@@ -730,6 +738,18 @@ export function MenuScreen({
             >
               📖 Reglas
             </button>
+            {showInstallButton && onOpenInstall && (
+              <button
+                type="button"
+                className="comic-btn rounded-2xl bg-[#3f93d6] px-3 py-3 font-display text-xs font-extrabold text-white sm:px-4 sm:text-base"
+                onClick={() => {
+                  playClick()
+                  onOpenInstall()
+                }}
+              >
+                📲 Instalar
+              </button>
+            )}
           </div>
         </div>
       </div>
