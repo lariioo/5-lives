@@ -38,7 +38,7 @@ body {
       transparent 10px 20px
     ),
     linear-gradient(180deg, #25202b 0%, #15121a 100%);
-  overflow-x: hidden;
+  overflow-x: clip;
   -webkit-tap-highlight-color: transparent;
 }
 

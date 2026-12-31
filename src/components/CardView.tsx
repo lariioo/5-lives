@@ -142,8 +142,8 @@ export function CardView({
   const size = large
     ? 'w-56 sm:w-64 aspect-[709/1004]'
     : compact
-      ? 'w-[4.8rem] sm:w-[5.9rem] aspect-[709/1004]'
-      : 'w-[6.35rem] sm:w-[7.5rem] aspect-[709/1004]'
+      ? 'w-[4.45rem] sm:w-[5.7rem] lg:w-[6.25rem] aspect-[709/1004]'
+      : 'w-[5.75rem] sm:w-[6.75rem] lg:w-[7.35rem] aspect-[709/1004]'
 
   const interactive = Boolean(onClick)
   const vfxGlow = vfxGlowColor(vfx)

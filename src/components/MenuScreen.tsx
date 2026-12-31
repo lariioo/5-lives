@@ -24,7 +24,7 @@ export function MenuScreen({ onStart, onRules, onOpenArt }: MenuScreenProps) {
   const backArt = useCardArt('back')
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col justify-center px-3 py-5 sm:px-5 sm:py-8">
+    <div className="mx-auto flex min-h-dvh w-full max-w-4xl flex-col justify-center px-3 py-4 sm:px-6 sm:py-8">
       <div className="dungeon-mat rounded-[1.8rem] p-4 sm:p-6">
         {/* Hero Header inspired by back.PNG */}
         <div className="stone-plaque flex flex-col items-center gap-4 rounded-2xl p-4 sm:flex-row sm:p-5">

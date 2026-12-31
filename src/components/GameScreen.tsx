@@ -1160,7 +1160,7 @@ export function GameScreen({
   return (
     <motion.div
       animate={shakeControls}
-      className="relative mx-auto flex min-h-dvh w-full max-w-5xl flex-col gap-2 px-2 pb-2 pt-2 sm:gap-3 sm:px-4 sm:py-3"
+      className="relative mx-auto flex min-h-dvh w-full max-w-[1480px] flex-col gap-2 overflow-x-clip px-2.5 pb-2 pt-2 sm:gap-3 sm:px-5 sm:py-3"
     >
       {/* Screen-edge impact vignette flash */}
       <AnimatePresence>
@@ -1185,10 +1185,10 @@ export function GameScreen({
         )}
       </AnimatePresence>
 
-      {/* Compact Comic Top Header (single row even on mobile!) */}
-      <header className="flex items-center justify-between gap-1.5">
-        <div className="flex items-center gap-1.5 sm:gap-2">
-          <span className="comic-box-sm -rotate-1 rounded-xl bg-[#3f93d6] px-2.5 py-1 font-display text-base font-extrabold leading-none text-white sm:text-xl">
+      {/* Compact Comic Top Header */}
+      <header className="flex flex-wrap items-center justify-between gap-1.5">
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+          <span className="comic-box-sm -rotate-1 rounded-xl bg-[#3f93d6] px-2.5 py-1 font-display text-sm font-extrabold leading-none text-white sm:text-xl">
             5 LIVES
           </span>
           <span className="comic-box-sm rounded-xl bg-[#d5e0d9] px-2 py-1 font-display text-[11px] font-extrabold leading-none text-[#0d0b0e] sm:text-xs">
@@ -1201,7 +1201,7 @@ export function GameScreen({
           )}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1 sm:gap-1.5">
           <button
             type="button"
             onClick={() => {
@@ -1209,7 +1209,7 @@ export function GameScreen({
               setLogOpen(true)
             }}
             title="Historial del combate"
-            className="comic-btn flex h-8 items-center justify-center rounded-xl bg-[#d5e0d9] px-2 text-xs font-extrabold text-[#0d0b0e] sm:h-9 sm:px-2.5"
+            className="comic-btn flex h-8 items-center justify-center rounded-xl bg-[#d5e0d9] px-2 text-xs font-extrabold text-[#0d0b0e] sm:h-9 sm:px-2.5 lg:hidden"
           >
             📜<span className="ml-1 hidden sm:inline font-display">Registro</span>
           </button>
@@ -1364,8 +1364,12 @@ export function GameScreen({
         )}
       </AnimatePresence>
 
-      {/* Main Arena (Rival Mat + Center Strip + My Mat) */}
-      <main className="flex flex-1 flex-col gap-2 sm:gap-2.5">
+      {/* Responsive Widescreen Grid: Full-width Arena + Desktop Live Sidebar */}
+      <div className="flex flex-1 flex-col gap-2 lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start lg:gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
+        {/* Left/Center Column: Arena + Hand */}
+        <div className="flex min-w-0 flex-1 flex-col gap-2 sm:gap-2.5">
+          {/* Main Arena (Rival Mat + Center Strip + My Mat) */}
+          <main className="flex flex-1 flex-col gap-2 sm:gap-2.5">
         {/* Rival Dungeon Mat */}
         <section className="dungeon-mat rounded-3xl p-2.5 sm:p-3">
           <PlayerBar
@@ -1669,7 +1673,7 @@ export function GameScreen({
           />
         </section>
 
-        {/* Compact Tappable Latest Action Ticker (saves vertical space on mobile!) */}
+        {/* Compact Tappable Latest Action Ticker (mobile/tablet only; desktop has sidebar!) */}
         {latestLog && latestBadge && (
           <button
             type="button"
@@ -1677,7 +1681,7 @@ export function GameScreen({
               playClick()
               setLogOpen(true)
             }}
-            className="flex items-center justify-between gap-2 rounded-xl border-2 border-[#0d0b0e] bg-[#1e1924]/90 px-3 py-1.5 text-left text-xs font-bold hover:bg-[#2a2332]"
+            className="flex items-center justify-between gap-2 rounded-xl border-2 border-[#0d0b0e] bg-[#1e1924]/90 px-3 py-1.5 text-left text-xs font-bold hover:bg-[#2a2332] lg:hidden"
           >
             <span className={`truncate ${latestBadge.color}`}>
               {latestBadge.icon} {latestLog.text}
@@ -1687,10 +1691,10 @@ export function GameScreen({
             </span>
           </button>
         )}
-      </main>
+          </main>
 
-      {/* Sticky Thumb-Zone Action Controls + Hand Dock */}
-      <footer className="sticky bottom-0 z-30 -mx-2 rounded-t-3xl border-t-[3px] border-[#0d0b0e] bg-[#1b1721]/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 shadow-[0_-8px_24px_rgba(0,0,0,0.5)] backdrop-blur-sm sm:-mx-4 sm:px-4">
+          {/* Sticky Thumb-Zone Action Controls + Hand Dock */}
+          <footer className="sticky bottom-0 z-30 w-full rounded-t-3xl border-[3px] border-b-0 border-[#0d0b0e] bg-[#1b1721]/95 px-2.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 shadow-[0_-8px_24px_rgba(0,0,0,0.5)] backdrop-blur-sm sm:rounded-3xl sm:border-b-[3px] sm:px-4">
         {/* Contextual Thumb Action Bar */}
         <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
           {pendingPrompt ? (
@@ -1786,57 +1790,116 @@ export function GameScreen({
           </div>
         )}
 
-        {/* Thumb-Friendly Scrollable / Fanned Hand */}
-        <div className="no-scrollbar flex items-end justify-start gap-2 overflow-x-auto px-1 pb-1.5 pt-4 sm:justify-center sm:gap-2.5">
-          <AnimatePresence mode="popLayout">
-            {me.hand.map((card, index) => {
-              const canPlay =
-                myTurn &&
-                (state.phase === 'placement' || state.phase === 'fantasma') &&
-                !state.pending &&
-                !me.stood &&
-                me.table.length < state.maxCardsPerAssault
-              const mid = (me.hand.length - 1) / 2
-              const offset = index - mid
-              const fanAngle = Math.max(-7, Math.min(7, offset * 1.8))
-              const fanY = Math.min(10, Math.abs(offset) * 1.8)
+        {/* Thumb-Friendly Scrollable / Fanned Hand (mx-auto w-max prevents left clipping!) */}
+        <div className="no-scrollbar w-full overflow-x-auto px-2 pb-2 pt-7">
+          <div
+            className={`mx-auto flex w-max items-end ${
+              me.hand.length >= 9
+                ? 'gap-1.5 sm:gap-0 sm:-space-x-3 md:-space-x-2'
+                : me.hand.length >= 7
+                  ? 'gap-1.5 sm:gap-1'
+                  : 'gap-2 sm:gap-2.5'
+            }`}
+          >
+            <AnimatePresence mode="popLayout">
+              {me.hand.map((card, index) => {
+                const canPlay =
+                  myTurn &&
+                  (state.phase === 'placement' || state.phase === 'fantasma') &&
+                  !state.pending &&
+                  !me.stood &&
+                  me.table.length < state.maxCardsPerAssault
+                const mid = (me.hand.length - 1) / 2
+                const offset = index - mid
+                const fanAngle = Math.max(-6, Math.min(6, offset * 1.5))
+                const fanY = Math.min(8, Math.abs(offset) * 1.5)
 
-              const hasBasicOnTable =
-                placementStats.basicAttackCount + placementStats.basicDefenseCount > 0
-              const hasBasicInHand = me.hand.some((c) => CARD_DEFS[c.defId].basic)
-              const slotsLeftAfterMago = state.maxCardsPerAssault - me.table.length - 1
-              const magoHandWarning =
-                card.defId === 'mago' &&
-                placing &&
-                !hasBasicOnTable &&
-                (slotsLeftAfterMago <= 0 || !hasBasicInHand)
-                  ? '⚠️ Sin básica'
-                  : null
+                const hasBasicOnTable =
+                  placementStats.basicAttackCount + placementStats.basicDefenseCount > 0
+                const hasBasicInHand = me.hand.some((c) => CARD_DEFS[c.defId].basic)
+                const slotsLeftAfterMago = state.maxCardsPerAssault - me.table.length - 1
+                const magoHandWarning =
+                  card.defId === 'mago' &&
+                  placing &&
+                  !hasBasicOnTable &&
+                  (slotsLeftAfterMago <= 0 || !hasBasicInHand)
+                    ? '⚠️ Sin básica'
+                    : null
 
-              return (
-                <CardView
-                  key={card.uid}
-                  defId={card.defId}
-                  dimmed={!canPlay}
-                  warningBadge={magoHandWarning}
-                  vfx={cardVfx[card.uid] ?? null}
-                  callout={cardCallouts[card.uid] ?? null}
-                  fanAngle={fanAngle}
-                  fanY={fanY}
-                  onClick={
-                    canPlay
-                      ? () => onAction({ type: 'PLAY_CARD', player: viewer, uid: card.uid })
-                      : () => {
-                          playClick()
-                          setInspectedCard(card.defId)
-                        }
-                  }
-                />
-              )
-            })}
-          </AnimatePresence>
+                return (
+                  <CardView
+                    key={card.uid}
+                    defId={card.defId}
+                    dimmed={!canPlay}
+                    warningBadge={magoHandWarning}
+                    vfx={cardVfx[card.uid] ?? null}
+                    callout={cardCallouts[card.uid] ?? null}
+                    fanAngle={fanAngle}
+                    fanY={fanY}
+                    onClick={
+                      canPlay
+                        ? () => onAction({ type: 'PLAY_CARD', player: viewer, uid: card.uid })
+                        : () => {
+                            playClick()
+                            setInspectedCard(card.defId)
+                          }
+                    }
+                  />
+                )
+              })}
+            </AnimatePresence>
+          </div>
         </div>
-      </footer>
+          </footer>
+        </div>
+
+        {/* Desktop Widescreen Right Sidebar: Live Battle Log + Quick Order */}
+        <aside className="hidden lg:sticky lg:top-3 lg:flex lg:flex-col lg:gap-3">
+          <div className="comic-box rounded-3xl bg-[#26202a] p-3.5">
+            <h2 className="font-display text-sm font-extrabold text-[#ff8c3a]">
+              📜 Qué acaba de pasar
+            </h2>
+            <div className="mt-2 max-h-[46dvh] space-y-1.5 overflow-y-auto pr-1 text-xs">
+              {[...state.log]
+                .slice(-18)
+                .reverse()
+                .map((entry, idx) => {
+                  const badge = logBadge(entry.text)
+                  return (
+                    <p
+                      key={entry.id}
+                      className={`flex items-start gap-1.5 rounded-xl px-2 py-1 ${
+                        idx === 0
+                          ? 'border border-[#0d0b0e] bg-white/12 font-extrabold'
+                          : 'font-bold opacity-85'
+                      } ${badge.color}`}
+                    >
+                      <span className="shrink-0">{badge.icon}</span>
+                      <span>{entry.text}</span>
+                    </p>
+                  )
+                })}
+            </div>
+          </div>
+
+          <div className="stone-plaque rounded-3xl p-3.5 text-xs font-bold">
+            <h3 className="font-display text-sm font-extrabold text-[#0d0b0e]">
+              ⚡ Orden de resolución
+            </h3>
+            <ol className="mt-2 space-y-1 text-[#1d1923]">
+              <li>1. 🔥 Fuego → 🦑 Calamar</li>
+              <li>2. 💀 Muerte / 🕷️ Araña</li>
+              <li>3. 🦹 Ladrón → 🧙 Mago</li>
+              <li>4. ⚡ Conejo / Minotauro</li>
+              <li>5. 🪱 Gusano → ☠️ Esqueleto</li>
+              <li>6. ⚔️ Daño → 🧚 Hada (+1 ❤️)</li>
+            </ol>
+            <p className="mt-2 rounded-lg bg-[#0d0b0e]/10 px-2 py-1 text-[11px] font-extrabold text-[#0d0b0e]">
+              💡 Toca cualquier carta en mesa para verla en grande.
+            </p>
+          </div>
+        </aside>
+      </div>
 
       {/* Card Zoom Lightbox (tap any card to admire & read clearly on mobile!) */}
       <AnimatePresence>
