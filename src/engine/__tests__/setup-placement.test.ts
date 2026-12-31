@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest'
+import { applyAction, startGame } from '../game.ts'
+import { createGame, createScenario } from '../setup.ts'
+
+describe('Preparación', () => {
+  it('reparte 6 básicas + 2 especiales y deja 16 en el mazo', () => {
+    const state = createGame({
+      mode: 'bot',
+      names: ['Tú', 'Bot'],
+      expansions: {
+        allIn: false,
+        vidente: false,
+        hardcore: false,
+        pairedStrategies: false,
+        bestOf3: false,
+      },
+      seed: 42,
+    })
+
+    expect(state.players[0].hand).toHaveLength(8)
+    expect(state.players[0].deck).toHaveLength(16)
+    expect(state.players[0].lives).toBe(5)
+    expect(state.players[0].hand.filter((card) => ['pajaro', 'lobo', 'dragon', 'robot', 'oso', 'dinosaurio'].includes(card.defId))).toHaveLength(6)
+  })
+})
+
+describe('Colocación', () => {
+  it('permite plantarse con 0 cartas y deja seguir al rival', () => {
+    let state = startGame(
+      createScenario({
+        initiative: 0,
+        start: 'placement',
+        players: [
+          { hand: ['pajaro', 'robot'], lives: 5 },
+          { hand: ['lobo', 'oso'], lives: 5 },
+        ],
+      }),
+    )
+
+    state = applyAction(state, { type: 'STAND', player: 0 })
+    expect(state.players[0].stood).toBe(true)
+    expect(state.currentPlayer).toBe(1)
+    expect(state.phase).toBe('placement')
+  })
+})
