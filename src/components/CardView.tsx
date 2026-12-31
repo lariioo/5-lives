@@ -140,10 +140,10 @@ export function CardView({
 
   // Exact 709:1004 playing-card aspect ratio matching the hand-drawn PNGs!
   const size = large
-    ? 'w-56 sm:w-64 aspect-[709/1004]'
+    ? 'landscape-card-large w-56 sm:w-64 aspect-[709/1004]'
     : compact
-      ? 'w-[4.45rem] sm:w-[5.7rem] lg:w-[6.25rem] aspect-[709/1004]'
-      : 'w-[5.75rem] sm:w-[6.75rem] lg:w-[7.35rem] aspect-[709/1004]'
+      ? 'landscape-card-compact w-[4.45rem] sm:w-[5.7rem] lg:w-[6.25rem] aspect-[709/1004]'
+      : 'landscape-card-hand w-[5.75rem] sm:w-[6.75rem] lg:w-[7.35rem] aspect-[709/1004]'
 
   const interactive = Boolean(onClick)
   const vfxGlow = vfxGlowColor(vfx)

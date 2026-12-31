@@ -1176,7 +1176,7 @@ export function GameScreen({
   return (
     <motion.div
       animate={shakeControls}
-      className="relative mx-auto flex min-h-dvh w-full max-w-[1480px] flex-col gap-2 overflow-x-clip px-2.5 pb-2 pt-2 sm:gap-3 sm:px-5 sm:py-3"
+      className="landscape-root relative mx-auto flex min-h-dvh w-full max-w-[1480px] flex-col gap-2 overflow-x-clip px-2.5 pb-2 pt-2 sm:gap-3 sm:px-5 sm:py-3"
     >
       {/* Screen-edge impact vignette flash */}
       <AnimatePresence>
@@ -1384,10 +1384,10 @@ export function GameScreen({
       <div className="flex flex-1 flex-col gap-2 lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start lg:gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
         {/* Left/Center Column: Arena + Hand */}
         <div className="flex min-w-0 flex-1 flex-col gap-2 sm:gap-2.5">
-          {/* Main Arena (Rival Mat + Center Strip + My Mat) */}
-          <main className="flex flex-1 flex-col gap-2 sm:gap-2.5">
+          {/* Main Arena (Rival Mat + Center Strip + My Mat; side-by-side in landscape mobile!) */}
+          <main className="landscape-arena-grid flex flex-1 flex-col gap-2 sm:gap-2.5">
         {/* Rival Dungeon Mat */}
-        <section className="dungeon-mat rounded-3xl p-2.5 sm:p-3">
+        <section className="dungeon-mat landscape-mat landscape-order-1 rounded-3xl p-2.5 sm:p-3">
           <PlayerBar
             name={foe.name}
             lives={displayedLives(rival)}
@@ -1420,7 +1420,7 @@ export function GameScreen({
               ))}
             </div>
           )}
-          <div className="mt-2.5 flex min-h-[7.2rem] flex-wrap items-center justify-center gap-2 py-1 sm:min-h-[8.6rem] sm:gap-3">
+          <div className="landscape-table-row mt-2.5 flex min-h-[7.2rem] flex-wrap items-center justify-center gap-2 py-1 sm:min-h-[8.6rem] sm:gap-3">
             <AnimatePresence mode="popLayout">
               {foe.table.map((played) => {
                 const isTarget = myTurn && legal.includes(played.card.uid)
@@ -1481,7 +1481,7 @@ export function GameScreen({
           <motion.div
             animate={clashPulse ? { scale: [1, 1.03, 1] } : undefined}
             transition={{ duration: 0.3 }}
-            className="comic-box rounded-2xl bg-[#26202a] p-2.5 sm:p-3"
+            className="comic-box landscape-span-2 landscape-order-3 rounded-2xl bg-[#26202a] p-2.5 sm:p-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <ScoreSide
@@ -1572,7 +1572,7 @@ export function GameScreen({
           </motion.div>
         ) : (
           /* Live Placement ATK/DEF Counter Bar */
-          <div className="comic-box-sm flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#26202a] px-3 py-2">
+          <div className="comic-box-sm landscape-span-2 landscape-order-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#26202a] px-3 py-2">
             <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
               <span className="font-display text-[11px] font-extrabold tracking-wide text-[#d5e0d9] sm:text-xs">
                 TU MESA ({me.table.length}/{state.maxCardsPerAssault})
@@ -1632,7 +1632,7 @@ export function GameScreen({
               initial={{ opacity: 0, y: -6 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
-              className="comic-box-sm rounded-xl bg-[#ff8c3a] px-3 py-1.5 text-center text-xs font-extrabold text-[#0d0b0e]"
+              className="comic-box-sm landscape-span-2 landscape-order-4 rounded-xl bg-[#ff8c3a] px-3 py-1.5 text-center text-xs font-extrabold text-[#0d0b0e]"
             >
               ⚠️ Tienes un <strong>Mago</strong> sin carta básica propia en mesa.{' '}
               {placementStats.magoCanFixFromHand
@@ -1643,8 +1643,8 @@ export function GameScreen({
         </AnimatePresence>
 
         {/* Your Dungeon Mat */}
-        <section className="dungeon-mat rounded-3xl p-2.5 sm:p-3">
-          <div className="flex min-h-[7.2rem] flex-wrap items-center justify-center gap-2 py-1 sm:min-h-[8.6rem] sm:gap-3">
+        <section className="dungeon-mat landscape-mat landscape-order-2 rounded-3xl p-2.5 sm:p-3">
+          <div className="landscape-table-row flex min-h-[7.2rem] flex-wrap items-center justify-center gap-2 py-1 sm:min-h-[8.6rem] sm:gap-3">
             <AnimatePresence mode="popLayout">
               {me.table.map((played) => {
                 const isMagoWithoutBasic =
@@ -1723,7 +1723,7 @@ export function GameScreen({
               playClick()
               setLogOpen(true)
             }}
-            className="flex items-center justify-between gap-2 rounded-xl border-2 border-[#0d0b0e] bg-[#1e1924]/90 px-3 py-1.5 text-left text-xs font-bold hover:bg-[#2a2332] lg:hidden"
+            className="landscape-hide flex items-center justify-between gap-2 rounded-xl border-2 border-[#0d0b0e] bg-[#1e1924]/90 px-3 py-1.5 text-left text-xs font-bold hover:bg-[#2a2332] lg:hidden"
           >
             <span className={`truncate ${latestBadge.color}`}>
               {latestBadge.icon} {latestLog.text}
@@ -1736,7 +1736,7 @@ export function GameScreen({
           </main>
 
           {/* Sticky Thumb-Zone Action Controls + Hand Dock */}
-          <footer className="sticky bottom-0 z-30 w-full rounded-t-3xl border-[3px] border-b-0 border-[#0d0b0e] bg-[#1b1721]/95 px-2.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 shadow-[0_-8px_24px_rgba(0,0,0,0.5)] backdrop-blur-sm sm:rounded-3xl sm:border-b-[3px] sm:px-4">
+          <footer className="landscape-dock sticky bottom-0 z-30 w-full rounded-t-3xl border-[3px] border-b-0 border-[#0d0b0e] bg-[#1b1721]/95 px-2.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 shadow-[0_-8px_24px_rgba(0,0,0,0.5)] backdrop-blur-sm sm:rounded-3xl sm:border-b-[3px] sm:px-4">
         {/* Contextual Thumb Action Bar */}
         <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
           {pendingPrompt ? (
@@ -1838,7 +1838,7 @@ export function GameScreen({
         )}
 
         {/* Thumb-Friendly Scrollable / Fanned Hand (mx-auto w-max prevents left clipping!) */}
-        <div className="no-scrollbar w-full overflow-x-auto px-2 pb-2 pt-7">
+        <div className="landscape-hand-scroll no-scrollbar w-full overflow-x-auto px-2 pb-2 pt-7">
           <div
             className={`mx-auto flex w-max items-end ${
               me.hand.length >= 9
@@ -2005,7 +2005,7 @@ export function GameScreen({
               animate={{ opacity: 1, scale: 1, rotate: 0 }}
               exit={{ opacity: 0, scale: 0.88 }}
               transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-              className="flex flex-col items-center gap-3"
+              className="landscape-lightbox flex flex-col items-center gap-3"
               onClick={(e) => e.stopPropagation()}
             >
               <CardView defId={inspectedCard} large />
