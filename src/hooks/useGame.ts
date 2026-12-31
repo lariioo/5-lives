@@ -122,6 +122,10 @@ export function useGame() {
       if (!session) return
 
       if (msg.type === 'HELLO' && session.getRole() === 'host') {
+        if (stateRef.current) {
+          session.send({ type: 'STATE', state: stateRef.current })
+          return
+        }
         startHostOnlineMatch(msg.name.trim() || 'Invitado')
         return
       }

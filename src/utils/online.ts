@@ -1,5 +1,5 @@
-import Peer, { type DataConnection } from 'peerjs'
 import type { GameAction, GameState, PlayerId } from '../engine/types.ts'
+import { MqttWsClient } from './mqttWs.ts'
 
 export type OnlineRole = 'host' | 'guest'
 
@@ -19,6 +19,7 @@ export type OnlineMessage =
   | { type: 'REMATCH_VOTE'; ready: boolean }
   | { type: 'PING' }
   | { type: 'PONG' }
+  | { type: 'LEAVE' }
 
 export interface OnlineCallbacks {
   onPhaseChange: (phase: OnlinePhase, message?: string) => void
@@ -26,22 +27,27 @@ export interface OnlineCallbacks {
   onMessage: (msg: OnlineMessage) => void
 }
 
+interface WireEnvelope {
+  sender: string
+  msg: OnlineMessage
+}
+
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
-const PEER_PREFIX = '5lives-room-'
+const TOPIC_PREFIX = '5lives-game-v1/room/'
 const NAME_STORAGE_KEY = '5-lives-online-name'
 
-const ICE_SERVERS: RTCIceServer[] = [
-  { urls: 'stun:stun.l.google.com:19302' },
-  { urls: 'stun:stun1.l.google.com:19302' },
-  { urls: 'stun:stun.cloudflare.com:3478' },
+// Redundant public enterprise WSS MQTT brokers (works on 4G/5G & Wi-Fi without WebRTC NAT issues)
+const BROKERS: { prefix: string; url: string }[] = [
+  { prefix: 'H', url: 'wss://broker.hivemq.com:8884/mqtt' },
+  { prefix: 'E', url: 'wss://broker.emqx.io:8084/mqtt' },
 ]
 
-export function generateRoomCode(length = 5): string {
-  let code = ''
+function randomChars(length: number): string {
+  let out = ''
   for (let i = 0; i < length; i += 1) {
-    code += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)]
+    out += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)]
   }
-  return code
+  return out
 }
 
 export function sanitizeRoomCode(raw: string): string {
@@ -99,13 +105,24 @@ export function roleToPlayerId(role: OnlineRole): PlayerId {
   return role === 'host' ? 0 : 1
 }
 
+function brokerForRoomCode(code: string): string {
+  const first = code[0]
+  const found = BROKERS.find((b) => b.prefix === first)
+  return found ? found.url : BROKERS[0].url
+}
+
 export class OnlineSession {
-  private peer: Peer | null = null
-  private conn: DataConnection | null = null
-  private pingTimer: number | null = null
-  private connectTimeout: number | null = null
-  private destroyed = false
+  private client: MqttWsClient | null = null
+  private senderId = `5l-${randomChars(8)}`
+  private peerSenderId: string | null = null
+  private topic = ''
   private role: OnlineRole = 'host'
+  private destroyed = false
+  private peerConnected = false
+  private connectTimer: number | null = null
+  private helloRetryTimer: number | null = null
+  private heartbeatTimer: number | null = null
+  private lastPeerSeenAt = 0
   private callbacks: OnlineCallbacks
 
   constructor(callbacks: OnlineCallbacks) {
@@ -116,50 +133,64 @@ export class OnlineSession {
     return this.role
   }
 
-  hostRoom(attempt = 0): void {
+  hostRoom(brokerIndex = 0): void {
     this.cleanup(false)
     this.destroyed = false
     this.role = 'host'
-    const code = generateRoomCode(5)
+    this.peerConnected = false
+    this.peerSenderId = null
+
+    const broker = BROKERS[brokerIndex] ?? BROKERS[0]
+    const code = `${broker.prefix}${randomChars(4)}`
+    this.topic = `${TOPIC_PREFIX}${code}`
     this.callbacks.onRoomCode(code)
     this.callbacks.onPhaseChange('creating', 'Creando sala online…')
 
-    const peer = new Peer(`${PEER_PREFIX}${code}`, {
-      config: { iceServers: ICE_SERVERS },
-    })
-    this.peer = peer
-
-    peer.on('open', () => {
-      if (this.destroyed) return
-      this.callbacks.onPhaseChange('waiting', 'Esperando a que se una tu rival…')
-    })
-
-    peer.on('connection', (incoming) => {
-      if (this.destroyed) {
-        incoming.close()
-        return
+    let opened = false
+    this.connectTimer = setTimeout(() => {
+      if (this.destroyed || opened) return
+      if (brokerIndex + 1 < BROKERS.length) {
+        this.hostRoom(brokerIndex + 1)
+      } else {
+        this.callbacks.onPhaseChange(
+          'error',
+          'No se pudo conectar con el servidor de salas. Revisa tu conexión.',
+        )
+        this.cleanup(false)
       }
-      // Only allow 1 opponent per room
-      if (this.conn && this.conn.open) {
-        incoming.close()
-        return
-      }
-      this.attachConnection(incoming)
-    })
+    }, 6000) as unknown as number
 
-    peer.on('error', (err) => {
-      if (this.destroyed) return
-      const errType = (err as { type?: string }).type
-      if (errType === 'unavailable-id' && attempt < 3) {
-        this.hostRoom(attempt + 1)
-        return
-      }
-      this.callbacks.onPhaseChange('error', friendlyPeerError(errType, err.message))
-    })
-
-    peer.on('disconnected', () => {
-      if (this.destroyed || this.conn?.open) return
-      this.callbacks.onPhaseChange('error', 'Se perdió la conexión con el servidor de salas.')
+    this.client = new MqttWsClient({
+      url: broker.url,
+      clientId: this.senderId,
+      will: {
+        topic: this.topic,
+        payload: JSON.stringify({ sender: this.senderId, msg: { type: 'LEAVE' } }),
+      },
+      onConnect: () => {
+        if (this.destroyed) return
+        opened = true
+        this.clearConnectTimer()
+        this.client?.subscribe(this.topic)
+        this.callbacks.onPhaseChange('waiting', 'Esperando a que se una tu rival…')
+      },
+      onMessage: (_topic, raw) => this.handleIncoming(raw),
+      onError: () => {
+        if (this.destroyed) return
+        if (!opened && brokerIndex + 1 < BROKERS.length) {
+          this.hostRoom(brokerIndex + 1)
+          return
+        }
+        this.handleTransportDrop()
+      },
+      onClose: () => {
+        if (this.destroyed) return
+        if (!opened && brokerIndex + 1 < BROKERS.length) {
+          this.hostRoom(brokerIndex + 1)
+          return
+        }
+        this.handleTransportDrop()
+      },
     })
   }
 
@@ -167,145 +198,174 @@ export class OnlineSession {
     this.cleanup(false)
     this.destroyed = false
     this.role = 'guest'
+    this.peerConnected = false
+    this.peerSenderId = null
+
     const code = sanitizeRoomCode(rawCode)
     if (code.length < 4) {
       this.callbacks.onPhaseChange('error', 'Introduce un código de sala válido.')
       return
     }
 
+    this.topic = `${TOPIC_PREFIX}${code}`
+    const brokerUrl = brokerForRoomCode(code)
     this.callbacks.onRoomCode(code)
     this.callbacks.onPhaseChange('joining', `Conectando con la sala ${code}…`)
 
-    const peer = new Peer({
-      config: { iceServers: ICE_SERVERS },
-    })
-    this.peer = peer
-
-    this.connectTimeout = window.setTimeout(() => {
-      if (this.destroyed || this.conn?.open) return
+    this.connectTimer = setTimeout(() => {
+      if (this.destroyed || this.peerConnected) return
       this.callbacks.onPhaseChange(
         'error',
-        'No se pudo conectar con la sala. Comprueba el código o la conexión.',
+        'No se encontró ninguna sala activa con ese código. Comprueba las letras o crea una nueva.',
       )
       this.cleanup(false)
-    }, 15000)
+    }, 10000) as unknown as number
 
-    peer.on('open', () => {
-      if (this.destroyed) return
-      const connection = peer.connect(`${PEER_PREFIX}${code}`, { reliable: true })
-      this.attachConnection(connection, () => {
-        this.send({ type: 'HELLO', name: guestName.trim() || 'Invitado' })
-      })
-    })
-
-    peer.on('error', (err) => {
-      if (this.destroyed) return
-      const errType = (err as { type?: string }).type
-      this.callbacks.onPhaseChange('error', friendlyPeerError(errType, err.message))
+    this.client = new MqttWsClient({
+      url: brokerUrl,
+      clientId: this.senderId,
+      will: {
+        topic: this.topic,
+        payload: JSON.stringify({ sender: this.senderId, msg: { type: 'LEAVE' } }),
+      },
+      onConnect: () => {
+        if (this.destroyed) return
+        this.client?.subscribe(this.topic)
+      },
+      onSubscribed: () => {
+        if (this.destroyed || this.peerConnected) return
+        const cleanName = guestName.trim() || 'Invitado'
+        const sendHello = () => {
+          if (this.destroyed || this.peerConnected) return
+          this.send({ type: 'HELLO', name: cleanName })
+        }
+        sendHello()
+        this.clearHelloRetry()
+        this.helloRetryTimer = setInterval(sendHello, 1600) as unknown as number
+      },
+      onMessage: (_topic, raw) => this.handleIncoming(raw),
+      onError: () => this.handleTransportDrop(),
+      onClose: () => this.handleTransportDrop(),
     })
   }
 
   send(msg: OnlineMessage): void {
-    if (!this.conn || !this.conn.open) return
-    try {
-      this.conn.send(msg)
-    } catch {
-      // Ignore send errors if channel is closing
-    }
+    if (!this.client || !this.topic) return
+    const envelope: WireEnvelope = { sender: this.senderId, msg }
+    this.client.publish(this.topic, JSON.stringify(envelope))
   }
 
   destroy(): void {
+    if (this.peerConnected && this.client) {
+      this.send({ type: 'LEAVE' })
+    }
     this.cleanup(true)
   }
 
-  private attachConnection(connection: DataConnection, onOpenExtra?: () => void): void {
-    this.conn = connection
+  private handleIncoming(raw: string): void {
+    if (this.destroyed) return
+    let envelope: WireEnvelope
+    try {
+      envelope = JSON.parse(raw) as WireEnvelope
+    } catch {
+      return
+    }
+    if (!envelope || envelope.sender === this.senderId || !envelope.msg) return
+    if (this.peerSenderId && envelope.sender !== this.peerSenderId) return
 
-    connection.on('open', () => {
-      if (this.destroyed) return
-      this.clearConnectTimeout()
-      this.startHeartbeat()
+    const msg = envelope.msg
+    this.lastPeerSeenAt = Date.now()
+
+    if (msg.type === 'LEAVE') {
+      if (this.peerConnected) {
+        this.peerConnected = false
+        this.stopTimers()
+        this.callbacks.onPhaseChange('disconnected', 'Tu rival ha salido de la sala.')
+      }
+      return
+    }
+
+    if (msg.type === 'PING') {
+      if (this.peerConnected) this.send({ type: 'PONG' })
+      return
+    }
+    if (msg.type === 'PONG') return
+
+    // Mark connected once first valid game/hello message arrives
+    if (!this.peerConnected) {
+      this.peerSenderId = envelope.sender
+      this.peerConnected = true
+      this.clearConnectTimer()
+      this.clearHelloRetry()
+      this.startPeerHeartbeat()
       this.callbacks.onPhaseChange('connected')
-      onOpenExtra?.()
-    })
+    }
 
-    connection.on('data', (raw) => {
-      if (this.destroyed || !raw || typeof raw !== 'object') return
-      const msg = raw as OnlineMessage
-      if (msg.type === 'PING') {
-        this.send({ type: 'PONG' })
+    this.callbacks.onMessage(msg)
+  }
+
+  private startPeerHeartbeat(): void {
+    this.clearHeartbeat()
+    this.lastPeerSeenAt = Date.now()
+    this.heartbeatTimer = setInterval(() => {
+      if (this.destroyed || !this.peerConnected) return
+      if (Date.now() - this.lastPeerSeenAt > 24000) {
+        this.peerConnected = false
+        this.stopTimers()
+        this.callbacks.onPhaseChange('disconnected', 'Se perdió la conexión con tu rival.')
         return
       }
-      if (msg.type === 'PONG') return
-      this.callbacks.onMessage(msg)
-    })
-
-    connection.on('close', () => {
-      if (this.destroyed) return
-      this.stopHeartbeat()
-      this.callbacks.onPhaseChange('disconnected', 'Tu rival se ha desconectado de la sala.')
-    })
-
-    connection.on('error', () => {
-      if (this.destroyed) return
-      this.stopHeartbeat()
-      this.callbacks.onPhaseChange('disconnected', 'Se interrumpió la conexión con tu rival.')
-    })
-  }
-
-  private startHeartbeat(): void {
-    this.stopHeartbeat()
-    this.pingTimer = window.setInterval(() => {
       this.send({ type: 'PING' })
-    }, 10000)
+    }, 7000) as unknown as number
   }
 
-  private stopHeartbeat(): void {
-    if (this.pingTimer !== null) {
-      window.clearInterval(this.pingTimer)
-      this.pingTimer = null
+  private handleTransportDrop(): void {
+    if (this.destroyed) return
+    this.stopTimers()
+    if (this.peerConnected) {
+      this.peerConnected = false
+      this.callbacks.onPhaseChange('disconnected', 'Se interrumpió la conexión de red.')
+    } else {
+      this.callbacks.onPhaseChange(
+        'error',
+        'No se pudo conectar con el servidor de salas. Reintenta en unos segundos.',
+      )
     }
   }
 
-  private clearConnectTimeout(): void {
-    if (this.connectTimeout !== null) {
-      window.clearTimeout(this.connectTimeout)
-      this.connectTimeout = null
+  private clearConnectTimer(): void {
+    if (this.connectTimer !== null) {
+      clearTimeout(this.connectTimer)
+      this.connectTimer = null
     }
+  }
+
+  private clearHelloRetry(): void {
+    if (this.helloRetryTimer !== null) {
+      clearInterval(this.helloRetryTimer)
+      this.helloRetryTimer = null
+    }
+  }
+
+  private clearHeartbeat(): void {
+    if (this.heartbeatTimer !== null) {
+      clearInterval(this.heartbeatTimer)
+      this.heartbeatTimer = null
+    }
+  }
+
+  private stopTimers(): void {
+    this.clearConnectTimer()
+    this.clearHelloRetry()
+    this.clearHeartbeat()
   }
 
   private cleanup(markDestroyed: boolean): void {
     if (markDestroyed) this.destroyed = true
-    this.stopHeartbeat()
-    this.clearConnectTimeout()
-    if (this.conn) {
-      try {
-        this.conn.close()
-      } catch {
-        // Ignore
-      }
-      this.conn = null
-    }
-    if (this.peer) {
-      try {
-        this.peer.destroy()
-      } catch {
-        // Ignore
-      }
-      this.peer = null
+    this.stopTimers()
+    if (this.client) {
+      this.client.close()
+      this.client = null
     }
   }
-}
-
-function friendlyPeerError(type?: string, fallback?: string): string {
-  if (type === 'peer-unavailable') {
-    return 'No se encontró ninguna sala con ese código. Revisa las letras o crea una nueva.'
-  }
-  if (type === 'network' || type === 'server-error' || type === 'socket-error') {
-    return 'No se pudo conectar con el servidor de emparejamiento. Reintenta en unos segundos.'
-  }
-  if (type === 'webrtc') {
-    return 'Tu red o navegador ha bloqueado la conexión P2P (WebRTC).'
-  }
-  return fallback ? `Error de conexión: ${fallback}` : 'No se pudo establecer la conexión online.'
 }
