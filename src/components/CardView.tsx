@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { useState, type MouseEvent, type PointerEvent } from 'react'
+import { useState, type PointerEvent } from 'react'
 import { CARD_DEFS } from '../engine/catalog.ts'
 import type { CardId, DualMode } from '../engine/types.ts'
 import { useCardArt } from '../utils/cardArt.ts'
@@ -163,7 +163,8 @@ export function CardView({
   const interactive = Boolean(onClick)
   const vfxGlow = vfxGlowColor(vfx)
 
-  const handleMouseMove = (e: MouseEvent<HTMLButtonElement>) => {
+  const handlePointerMove = (e: PointerEvent<HTMLButtonElement>) => {
+    if (e.pointerType !== 'mouse') return
     if (!interactive && !canHoverZoom) return
     const rect = e.currentTarget.getBoundingClientRect()
     const px = (e.clientX - rect.left) / rect.width
@@ -177,25 +178,18 @@ export function CardView({
     })
   }
 
-  const handleMouseEnter = () => {
-    if (interactive || canHoverZoom) playHover()
-  }
-
-  const handleMouseLeave = () => {
-    setTilt({ rx: 0, ry: 0, gx: 50, gy: 50, hovering: false })
-  }
-
   const handlePointerEnter = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType === 'mouse' && canHoverZoom) {
+    if (e.pointerType !== 'mouse') return
+    if (interactive || canHoverZoom) playHover()
+    if (canHoverZoom) {
       setMouseHoverZoom(true)
     }
   }
 
   const handlePointerLeave = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType === 'mouse') {
-      setMouseHoverZoom(false)
-      setTilt({ rx: 0, ry: 0, gx: 50, gy: 50, hovering: false })
-    }
+    if (e.pointerType !== 'mouse') return
+    setMouseHoverZoom(false)
+    setTilt({ rx: 0, ry: 0, gx: 50, gy: 50, hovering: false })
   }
 
   const zoomScale = compact ? 1.65 : 1.58
@@ -336,9 +330,7 @@ export function CardView({
           stiffness: 420,
           damping: 24,
         }}
-        onMouseMove={handleMouseMove}
-        onMouseEnter={handleMouseEnter}
-        onMouseLeave={handleMouseLeave}
+        onPointerMove={handlePointerMove}
         onClick={onClick}
         onDoubleClick={onDoubleClick}
         onContextMenu={(e) => e.preventDefault()}

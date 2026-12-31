@@ -1467,7 +1467,7 @@ export function GameScreen({
     const offset = index - mid
     const fanAngle =
       rowLength >= 10 || isSelected ? 0 : Math.max(-4, Math.min(4, offset * 1.1))
-    const fanY = isSelected ? -10 : rowLength >= 10 ? 0 : Math.min(5, Math.abs(offset) * 1)
+    const fanY = isSelected ? -8 : rowLength >= 10 ? 0 : Math.min(5, Math.abs(offset) * 1)
 
     const hasBasicOnTable =
       placementStats.basicAttackCount + placementStats.basicDefenseCount > 0
@@ -1741,7 +1741,7 @@ export function GameScreen({
           {/* Main Arena (Rival Mat + Center Strip + My Mat; side-by-side in landscape mobile!) */}
           <main className="landscape-arena-grid flex min-h-0 flex-1 flex-col gap-1.5 sm:gap-2">
         {/* Rival Dungeon Mat */}
-        <section className="dungeon-mat landscape-mat landscape-order-1 flex min-h-0 flex-1 flex-col justify-between rounded-2xl p-1.5 hover:z-40 sm:rounded-3xl sm:p-2.5">
+        <section className="dungeon-mat landscape-mat landscape-order-1 flex min-h-0 flex-1 flex-col justify-between rounded-2xl p-1.5 sm:rounded-3xl sm:p-2.5 [@media(hover:hover)_and_(pointer:fine)]:hover:z-40">
           <PlayerBar
             name={foe.name}
             lives={displayedLives(rival)}
@@ -1934,7 +1934,7 @@ export function GameScreen({
         )}
 
         {/* Your Dungeon Mat */}
-        <section className="dungeon-mat landscape-mat landscape-order-2 flex min-h-0 flex-1 flex-col justify-between rounded-2xl p-1.5 hover:z-40 sm:rounded-3xl sm:p-2.5">
+        <section className="dungeon-mat landscape-mat landscape-order-2 flex min-h-0 flex-1 flex-col justify-between rounded-2xl p-1.5 sm:rounded-3xl sm:p-2.5 [@media(hover:hover)_and_(pointer:fine)]:hover:z-40">
           <div className="landscape-table-row grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1 py-0.5 sm:gap-3">
             <DrawDeckPile
               count={me.deck.length}
@@ -2021,7 +2021,7 @@ export function GameScreen({
           {/* Zero-Scroll Bottom Action Controls + Hand Dock */}
           <footer className="landscape-dock z-30 w-full shrink-0 rounded-2xl border-[3px] border-[#0d0b0e] bg-[#1b1721]/95 px-2 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1.5 shadow-[0_-6px_20px_rgba(0,0,0,0.45)] backdrop-blur-sm sm:rounded-3xl sm:px-3.5 sm:pt-2">
         {/* Contextual Thumb Action Bar */}
-        <div className="mb-1 flex flex-wrap items-center justify-between gap-1.5">
+        <div className="relative z-30 mb-1.5 flex flex-wrap items-center justify-between gap-1.5">
           {pendingPrompt ? (
             <div className="comic-box-sm flex w-full flex-wrap items-center justify-between gap-2 rounded-xl bg-[#ff8c3a] px-2.5 py-1.5 text-[#0d0b0e]">
               <span className="font-display text-xs font-extrabold sm:text-sm">
@@ -2109,7 +2109,7 @@ export function GameScreen({
 
         {/* Dual Choice Buttons right in thumb zone */}
         {state.pending?.type === 'dual' && myTurn && (
-          <div className="mb-1.5 grid grid-cols-2 gap-2">
+          <div className="relative z-30 mb-1.5 grid grid-cols-2 gap-2">
             <button
               type="button"
               className="comic-btn rounded-xl bg-[#dc382e] py-2 font-display text-xs font-extrabold text-white sm:text-base"
@@ -2145,15 +2145,15 @@ export function GameScreen({
         {useTwoTierHand ? (
           <>
             {/* Portrait mobile & Desktop: 2 neat overlapping accordion rows (e.g. 22 cards in All In) */}
-            <div className="hand-two-tier-only w-full flex-col items-center overflow-visible px-2 pb-1.5 pt-3 sm:pt-4">
-              <AccordionHandRow className="relative z-10 hover:z-30">
+            <div className="hand-two-tier-only w-full flex-col items-center overflow-visible px-2 pb-1.5 pt-4 sm:pt-5">
+              <AccordionHandRow className="relative z-10 [@media(hover:hover)_and_(pointer:fine)]:hover:z-40">
                 <AnimatePresence mode="popLayout">
                   {topHandRow.map((card, index) =>
                     renderHandCard(card, index, topHandRow.length, true),
                   )}
                 </AnimatePresence>
               </AccordionHandRow>
-              <AccordionHandRow className="relative z-20 -mt-7 hover:z-30 sm:-mt-8">
+              <AccordionHandRow className="relative z-20 -mt-5 sm:-mt-8 [@media(hover:hover)_and_(pointer:fine)]:hover:z-40">
                 <AnimatePresence mode="popLayout">
                   {bottomHandRow.map((card, index) =>
                     renderHandCard(card, index, bottomHandRow.length, true),
@@ -2162,7 +2162,7 @@ export function GameScreen({
               </AccordionHandRow>
             </div>
             {/* Short Landscape Phone: single wide accordion row */}
-            <div className="hand-landscape-single-only landscape-hand-scroll w-full overflow-visible px-2 pb-1 pt-3">
+            <div className="hand-landscape-single-only landscape-hand-scroll w-full overflow-visible px-2 pb-1 pt-3.5">
               <AccordionHandRow>
                 <AnimatePresence mode="popLayout">
                   {me.hand.map((card, index) =>
