@@ -192,23 +192,23 @@ button {
   -webkit-user-drag: none;
 }
 
-/* Responsive 2-tier hand rack for big hands (e.g. All In 22 cards) on tablets/desktops,
-   falling back to single-row horizontal scroll on portrait AND landscape mobile phones */
-.hand-desktop-rack {
+/* Responsive 2-tier accordion hand for huge hands (e.g. All In 22 cards) on portrait mobile & desktop,
+   collapsing to a single wide accordion row on short landscape phones */
+.hand-two-tier-only {
+  display: flex;
+}
+
+.hand-landscape-single-only {
   display: none;
 }
 
-.hand-mobile-scroll {
-  display: block;
-}
-
-@media (min-width: 640px) and (min-height: 541px) {
-  .hand-desktop-rack {
-    display: flex;
+@media (orientation: landscape) and (max-height: 540px) {
+  .hand-two-tier-only {
+    display: none !important;
   }
 
-  .hand-mobile-scroll {
-    display: none;
+  .hand-landscape-single-only {
+    display: flex !important;
   }
 }
 

@@ -358,7 +358,6 @@ export function GameScreen({
     magoBonus: number
     dualMode: DualMode | null
     blocked: boolean
-    placeTop: boolean
   } | null>(null)
   const [muted, setMuted] = useState(() => isSoundMuted())
   const shakeControls = useAnimationControls()
@@ -558,7 +557,7 @@ export function GameScreen({
 
   // Mobile Touch-Scrub Hover: hold ~240ms on any card, then glide across cards to preview them live!
   useEffect(() => {
-    const readScrubCard = (el: Element | null, touchY: number) => {
+    const readScrubCard = (el: Element | null) => {
       const node = el?.closest<HTMLElement>('[data-scrub-card]')
       if (!node) return null
       const defId = node.dataset.scrubCard as CardId | undefined
@@ -569,8 +568,7 @@ export function GameScreen({
       const dualMode: DualMode | null =
         dualRaw === 'attack' || dualRaw === 'defense' ? dualRaw : null
       const blocked = node.dataset.scrubBlocked === '1'
-      const placeTop = touchY > window.innerHeight * 0.44
-      return { uid, defId, magoBonus, dualMode, blocked, placeTop }
+      return { uid, defId, magoBonus, dualMode, blocked }
     }
 
     const cancelPendingTimer = () => {
@@ -587,7 +585,7 @@ export function GameScreen({
         return
       }
       const touch = e.touches[0]
-      const initial = readScrubCard(e.target as Element | null, touch.clientY)
+      const initial = readScrubCard(e.target as Element | null)
       if (!initial) return
       cancelPendingTimer()
       scrubOriginRef.current = { x: touch.clientX, y: touch.clientY }
@@ -614,10 +612,7 @@ export function GameScreen({
       if (scrubActiveRef.current) {
         // Prevent scrolling while actively scrubbing cards!
         e.preventDefault()
-        const hit = readScrubCard(
-          document.elementFromPoint(touch.clientX, touch.clientY),
-          touch.clientY,
-        )
+        const hit = readScrubCard(document.elementFromPoint(touch.clientX, touch.clientY))
         if (hit && hit.uid !== scrubLastUidRef.current) {
           scrubLastUidRef.current = hit.uid
           playHover()
@@ -1499,7 +1494,7 @@ export function GameScreen({
     )
   }
 
-  const useTwoTierHand = me.hand.length >= 11
+  const useTwoTierHand = me.hand.length >= 13
   const handSplit = Math.ceil(me.hand.length / 2)
   const topHandRow = useTwoTierHand ? me.hand.slice(0, handSplit) : me.hand
   const bottomHandRow = useTwoTierHand ? me.hand.slice(handSplit) : []
@@ -2124,54 +2119,48 @@ export function GameScreen({
           </div>
         )}
 
-        {/* Mobile & Landscape Phone Hand: smooth horizontal scroll (100% reachable even with 22 cards in All In!) */}
-        <div className="hand-mobile-scroll landscape-hand-scroll no-scrollbar w-full touch-pan-x overflow-x-auto px-4 pb-2.5 pt-7">
-          <div className="mx-auto flex w-max items-end gap-2">
-            <AnimatePresence mode="popLayout">
-              {me.hand.map((card, index) =>
-                renderHandCard(card, index, me.hand.length, false),
-              )}
-            </AnimatePresence>
-          </div>
-        </div>
-
-        {/* Tablet & Desktop Hand: overflow-visible so hovered card grows freely; auto 2-tier rack for big hands (All In!) */}
-        <div className="hand-desktop-rack w-full flex-col items-center overflow-visible px-2 pb-1.5 pt-4">
-          {useTwoTierHand ? (
-            <>
-              <div className="relative z-10 flex items-end justify-center -space-x-6 hover:z-30 md:-space-x-5 lg:-space-x-4 xl:-space-x-2">
+        {/* Accordion Hand — zero scrollbars on mobile & PC, exact dynamic overlap to fit every card! */}
+        {useTwoTierHand ? (
+          <>
+            {/* Portrait mobile & Desktop: 2 neat overlapping accordion rows (e.g. 22 cards in All In) */}
+            <div className="hand-two-tier-only w-full flex-col items-center overflow-visible px-2 pb-1.5 pt-3 sm:pt-4">
+              <AccordionHandRow className="relative z-10 hover:z-30">
                 <AnimatePresence mode="popLayout">
                   {topHandRow.map((card, index) =>
                     renderHandCard(card, index, topHandRow.length, true),
                   )}
                 </AnimatePresence>
-              </div>
-              <div className="relative z-20 -mt-6 flex items-end justify-center -space-x-6 hover:z-30 md:-mt-7 md:-space-x-5 lg:-space-x-4 xl:-space-x-2">
+              </AccordionHandRow>
+              <AccordionHandRow className="relative z-20 -mt-7 hover:z-30 sm:-mt-8">
                 <AnimatePresence mode="popLayout">
                   {bottomHandRow.map((card, index) =>
                     renderHandCard(card, index, bottomHandRow.length, true),
                   )}
                 </AnimatePresence>
-              </div>
-            </>
-          ) : (
-            <div
-              className={`flex items-end justify-center ${
-                me.hand.length >= 9
-                  ? '-space-x-10 md:-space-x-8 lg:-space-x-6 xl:-space-x-3'
-                  : me.hand.length >= 7
-                    ? '-space-x-5 md:-space-x-3 lg:-space-x-2 xl:gap-1.5 xl:space-x-0'
-                    : 'gap-2.5'
-              }`}
-            >
+              </AccordionHandRow>
+            </div>
+            {/* Short Landscape Phone: single wide accordion row */}
+            <div className="hand-landscape-single-only landscape-hand-scroll w-full overflow-visible px-2 pb-1 pt-3">
+              <AccordionHandRow>
+                <AnimatePresence mode="popLayout">
+                  {me.hand.map((card, index) =>
+                    renderHandCard(card, index, me.hand.length, true),
+                  )}
+                </AnimatePresence>
+              </AccordionHandRow>
+            </div>
+          </>
+        ) : (
+          <div className="landscape-hand-scroll w-full overflow-visible px-2 pb-1.5 pt-4 sm:pt-5">
+            <AccordionHandRow>
               <AnimatePresence mode="popLayout">
                 {me.hand.map((card, index) =>
                   renderHandCard(card, index, me.hand.length, false),
                 )}
               </AnimatePresence>
-            </div>
-          )}
-        </div>
+            </AccordionHandRow>
+          </div>
+        )}
           </footer>
         </div>
 
@@ -2223,7 +2212,7 @@ export function GameScreen({
         </aside>
       </div>
 
-      {/* Mobile Live Touch-Scrub Hover Preview (hold & slide finger across cards!) */}
+      {/* Mobile Live Touch-Scrub Hover Preview — centered on screen! */}
       <AnimatePresence>
         {touchScrub && !inspectedCard && (
           <motion.div
@@ -2232,9 +2221,7 @@ export function GameScreen({
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.9 }}
             transition={{ duration: 0.1 }}
-            className={`pointer-events-none fixed inset-x-0 z-[70] flex justify-center px-3 ${
-              touchScrub.placeTop ? 'top-10' : 'bottom-16'
-            }`}
+            className="pointer-events-none fixed inset-0 z-[70] flex items-center justify-center px-3"
           >
             <div className="landscape-lightbox flex flex-col items-center gap-1.5 rounded-3xl border-[3px] border-[#0d0b0e] bg-[#1b1721]/95 p-2.5 shadow-[0_18px_40px_rgba(0,0,0,0.8)]">
               <CardView
@@ -2582,7 +2569,10 @@ export function GameScreen({
                     <CardView
                       defId={card.defId}
                       disableHoverZoom
+                      scrubUid={`deck-${card.uid}`}
+                      touchScrubActive={touchScrub?.uid === `deck-${card.uid}`}
                       onClick={() => {
+                        if (Date.now() < suppressClickUntilRef.current) return
                         playClick()
                         setInspectedCard(card.defId)
                       }}
@@ -2645,7 +2635,10 @@ export function GameScreen({
                 <CardView
                   defId={card.defId}
                   disableHoverZoom
+                  scrubUid={`disc-${card.uid}`}
+                  touchScrubActive={touchScrub?.uid === `disc-${card.uid}`}
                   onClick={() => {
+                    if (Date.now() < suppressClickUntilRef.current) return
                     playClick()
                     setInspectedCard(card.defId)
                   }}
@@ -2656,6 +2649,62 @@ export function GameScreen({
         </Modal>
       )}
     </motion.div>
+  )
+}
+
+function AccordionHandRow({
+  children,
+  className = '',
+}: {
+  children: ReactNode
+  className?: string
+}) {
+  const rowRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    const el = rowRef.current
+    if (!el) return
+
+    const updateOverlap = () => {
+      const items = Array.from(el.children).filter(
+        (node): node is HTMLElement => node instanceof HTMLElement,
+      )
+      const count = items.length
+      if (count <= 1) {
+        if (items[0]) items[0].style.marginLeft = '0px'
+        return
+      }
+      const boxW = el.clientWidth
+      const cardW = items[0].offsetWidth || 76
+      const maxGap = 8
+      const rawMl = (boxW - cardW) / (count - 1) - cardW
+      const minMl = -cardW * 0.78
+      const ml = Math.max(minMl, Math.min(maxGap, rawMl))
+
+      items.forEach((item, idx) => {
+        item.style.marginLeft = idx === 0 ? '0px' : `${ml}px`
+      })
+    }
+
+    updateOverlap()
+    const resizeObserver = new ResizeObserver(updateOverlap)
+    resizeObserver.observe(el)
+    const mutationObserver = new MutationObserver(updateOverlap)
+    mutationObserver.observe(el, { childList: true })
+
+    return () => {
+      resizeObserver.disconnect()
+      mutationObserver.disconnect()
+    }
+  }, [])
+
+  return (
+    <div
+      ref={rowRef}
+      className={`flex w-full items-end justify-center overflow-visible ${className}`}
+    >
+      {children}
+    </div>
   )
 }
 
