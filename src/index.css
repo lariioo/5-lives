@@ -1,16 +1,21 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Fredoka", sans-serif;
+  --font-display: "Shantell Sans", cursive, sans-serif;
   --font-sans: "Nunito", sans-serif;
-  --color-felt: #1d4a38;
-  --color-felt-dark: #10281e;
-  --color-ink: #2a1b12;
-  --color-cream: #fff6e8;
-  --color-attack: #d6453d;
-  --color-defense: #2f6fdb;
-  --color-special: #7a3db8;
-  --color-gold: #e0a825;
+  --color-ink: #0d0b0e;
+  --color-stone-dark: #1d1923;
+  --color-stone-mid: #3a323b;
+  --color-stone-slab: #72656a;
+  --color-plaque: #d5e0d9;
+  --color-plaque-light: #e8f0eb;
+  --color-banner-blue: #3f93d6;
+  --color-portal-orange: #ff8c3a;
+  --color-mascot-green: #64c845;
+  --color-attack: #dc382e;
+  --color-defense: #2b7fd4;
+  --color-special: #8345bd;
+  --color-gold: #f5b935;
 }
 
 html,
@@ -22,33 +27,81 @@ body,
 body {
   margin: 0;
   font-family: var(--font-sans);
-  color: var(--color-cream);
+  color: var(--color-plaque-light);
   background:
-    radial-gradient(circle at 50% -10%, rgba(74, 178, 128, 0.26) 0%, transparent 48%),
-    radial-gradient(circle at 85% 95%, rgba(224, 168, 37, 0.12) 0%, transparent 42%),
-    linear-gradient(180deg, #163528 0%, #0b1913 100%);
+    radial-gradient(circle at 50% -8%, rgba(255, 140, 58, 0.18) 0%, transparent 45%),
+    radial-gradient(circle at 12% 85%, rgba(63, 147, 214, 0.14) 0%, transparent 42%),
+    radial-gradient(circle at 90% 75%, rgba(131, 69, 189, 0.14) 0%, transparent 42%),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(255, 255, 255, 0.015) 0 10px,
+      transparent 10px 20px
+    ),
+    linear-gradient(180deg, #25202b 0%, #15121a 100%);
   overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
 }
 
 button {
   font-family: inherit;
 }
 
-/* Felt casino table with subtle vignette & woven grain */
-.table-felt {
+/* Hand-inked comic borders & offset shadows matching the card art */
+.comic-box {
+  border: 3px solid #0d0b0e;
+  box-shadow: 4px 4px 0 #0d0b0e;
+}
+
+.comic-box-sm {
+  border: 2.5px solid #0d0b0e;
+  box-shadow: 3px 3px 0 #0d0b0e;
+}
+
+.comic-btn {
+  border: 3px solid #0d0b0e;
+  box-shadow: 3px 3px 0 #0d0b0e;
+  transition: transform 110ms ease, box-shadow 110ms ease, filter 110ms ease;
+}
+
+.comic-btn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 #0d0b0e;
+}
+
+.comic-btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 #0d0b0e;
+}
+
+/* Stone-tablet playmat inspired directly by back.PNG */
+.dungeon-mat {
   position: relative;
-  background:
-    radial-gradient(circle at 50% 25%, rgba(255, 255, 255, 0.09), transparent 45%),
-    repeating-linear-gradient(
-      45deg,
-      rgba(255, 255, 255, 0.018) 0 6px,
-      transparent 6px 12px
-    ),
-    linear-gradient(180deg, #256448 0%, #163d2d 100%);
+  border: 3.5px solid #0d0b0e;
   box-shadow:
-    inset 0 2px 18px rgba(255, 255, 255, 0.08),
-    inset 0 -10px 26px rgba(0, 0, 0, 0.4),
-    0 12px 30px rgba(0, 0, 0, 0.42);
+    inset 0 2px 0 rgba(255, 255, 255, 0.1),
+    inset 0 -8px 20px rgba(0, 0, 0, 0.35),
+    5px 5px 0 #0d0b0e;
+  background:
+    radial-gradient(circle at 50% 15%, rgba(255, 255, 255, 0.07), transparent 55%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(13, 11, 14, 0.08) 0 2px,
+      transparent 2px 34px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      rgba(13, 11, 14, 0.06) 0 2px,
+      transparent 2px 34px
+    ),
+    linear-gradient(180deg, #5c5158 0%, #443b42 100%);
+}
+
+/* Parchment stone plaque (matches card title & bottom boxes!) */
+.stone-plaque {
+  background: linear-gradient(180deg, #dce6df 0%, #c6d4cc 100%);
+  color: #0d0b0e;
+  border: 3px solid #0d0b0e;
+  box-shadow: 4px 4px 0 #0d0b0e;
 }
 
 /* 3D Card flip helpers */
@@ -69,57 +122,41 @@ button {
   transform: rotateY(180deg);
 }
 
-/* Balatro-style animated subtle diagonal card pattern */
+/* Fallback pattern when a card has no image */
 .card-pattern {
   background-image:
-    radial-gradient(rgba(255, 255, 255, 0.16) 1px, transparent 1px),
+    radial-gradient(rgba(13, 11, 14, 0.14) 1px, transparent 1px),
     repeating-linear-gradient(
       -45deg,
-      rgba(255, 255, 255, 0.05) 0 6px,
+      rgba(255, 255, 255, 0.06) 0 6px,
       transparent 6px 12px
     );
-  background-size: 14px 14px, auto;
+  background-size: 12px 12px, auto;
 }
 
-/* Ornate card back diamond lattice */
-.card-back-pattern {
-  background:
-    repeating-linear-gradient(
-      45deg,
-      rgba(240, 212, 138, 0.12) 0 2px,
-      transparent 2px 12px
-    ),
-    repeating-linear-gradient(
-      -45deg,
-      rgba(240, 212, 138, 0.12) 0 2px,
-      transparent 2px 12px
-    ),
-    radial-gradient(circle at 30% 20%, #9b2247, #3d0f21 75%);
-}
-
-/* Targetable pulsing gold halo */
+/* Targetable pulsing orange-gold comic halo */
 @keyframes targetPulse {
   0%, 100% {
-    box-shadow: 0 0 0 3px #f6c94c, 0 0 22px 4px rgba(246, 201, 76, 0.65);
+    box-shadow: 0 0 0 3px #0d0b0e, 0 0 0 6px #ff8c3a, 0 0 22px 6px rgba(255, 140, 58, 0.8);
   }
   50% {
-    box-shadow: 0 0 0 5px #fff0a8, 0 0 32px 10px rgba(246, 201, 76, 0.9);
+    box-shadow: 0 0 0 3px #0d0b0e, 0 0 0 7px #ffe066, 0 0 32px 10px rgba(255, 224, 102, 0.95);
   }
 }
 
 .card-target-glow {
-  animation: targetPulse 1.05s ease-in-out infinite;
+  animation: targetPulse 1s ease-in-out infinite;
 }
 
-/* Balatro scoreboard fire pulse when attack/defense is high */
+/* Scoreboard fire pulse when attack is high */
 @keyframes scoreHeat {
   0%, 100% {
     transform: scale(1);
-    filter: drop-shadow(0 0 8px rgba(255, 110, 64, 0.55));
+    filter: drop-shadow(0 0 6px rgba(255, 140, 58, 0.55));
   }
   50% {
-    transform: scale(1.04);
-    filter: drop-shadow(0 0 16px rgba(255, 180, 50, 0.9));
+    transform: scale(1.05);
+    filter: drop-shadow(0 0 14px rgba(255, 180, 50, 0.95));
   }
 }
 
@@ -131,7 +168,17 @@ button {
 .blocked-stripes {
   background: repeating-linear-gradient(
     -45deg,
-    rgba(214, 69, 61, 0.25) 0 8px,
-    rgba(15, 10, 10, 0.45) 8px 16px
+    rgba(220, 56, 46, 0.32) 0 8px,
+    rgba(13, 11, 14, 0.5) 8px 16px
   );
+}
+
+/* Clean scrollbar hide for mobile hand scroller */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }

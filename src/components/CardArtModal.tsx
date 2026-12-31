@@ -73,36 +73,41 @@ export function CardArtModal({ onClose }: CardArtModalProps) {
   const folderCount = ALL_KEYS.filter((k) => getCardArt(k)?.source === 'folder').length
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm sm:p-5">
-      <div className="flex max-h-[92dvh] w-full max-w-5xl flex-col overflow-hidden rounded-[2rem] border-4 border-[#e0a825] bg-[#163528] text-[#fff6e8] shadow-2xl">
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-2 backdrop-blur-xs sm:items-center sm:p-5"
+      onClick={onClose}
+    >
+      <div
+        className="dungeon-mat flex max-h-[92dvh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl text-[#e8f0eb]"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/15 bg-black/25 px-5 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b-[3px] border-[#0d0b0e] bg-[#d5e0d9] px-4 py-3 text-[#0d0b0e]">
           <div>
-            <p className="font-display text-xs tracking-[0.26em] text-[#f6c94c]">
-              ESTUDIO DE ILUSTRACIONES
-            </p>
-            <h2 className="font-display text-2xl sm:text-3xl">Imágenes de las cartas</h2>
+            <span className="inline-block rounded-md border-2 border-[#0d0b0e] bg-[#3f93d6] px-2 py-0.5 font-display text-[10px] font-extrabold tracking-widest text-white">
+              GALERÍA DE CARTAS
+            </span>
+            <h2 className="mt-0.5 font-display text-xl font-extrabold sm:text-2xl">
+              Ilustraciones ({folderCount}/21)
+            </h2>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-bold">
-              Carpeta: {folderCount}/21 · Local: {localCount}
-            </span>
             {localCount > 0 && (
               <button
                 type="button"
-                className="rounded-full bg-[#d6453d]/90 px-3 py-1.5 text-xs font-bold text-white hover:bg-[#d6453d]"
+                className="comic-btn rounded-xl bg-[#ff8c3a] px-3 py-1.5 font-display text-xs font-extrabold text-[#0d0b0e]"
                 onClick={() => {
                   playClick()
                   void clearAllLocalCardArt()
                   setStatusMessage('Imágenes locales borradas.')
                 }}
               >
-                Limpiar locales
+                Limpiar locales ({localCount})
               </button>
             )}
             <button
               type="button"
-              className="rounded-full bg-[#fff6e8] px-4 py-1.5 font-display text-sm font-bold text-[#2a1b12] hover:scale-105"
+              className="comic-btn rounded-xl bg-[#dc382e] px-4 py-1.5 font-display text-sm font-extrabold text-white"
               onClick={() => {
                 playClick()
                 onClose()
@@ -113,18 +118,17 @@ export function CardArtModal({ onClose }: CardArtModalProps) {
           </div>
         </div>
 
-        {/* Instructions + Bulk Drop Zone */}
-        <div className="overflow-y-auto px-5 py-4">
+        {/* Body */}
+        <div className="overflow-y-auto px-4 py-4">
           <div className="grid gap-3 md:grid-cols-2">
-            <div className="rounded-2xl border border-[#e0a825]/40 bg-black/25 p-4 text-sm">
-              <p className="font-display text-base text-[#f6c94c]">
-                📁 Carpeta del proyecto (para GitHub Pages)
+            <div className="stone-plaque rounded-2xl p-3.5 text-xs font-bold sm:text-sm">
+              <p className="font-display text-sm font-extrabold text-[#0d0b0e]">
+                📁 Carpeta del proyecto (`public/cards/`)
               </p>
-              <p className="mt-1 text-white/90">
-                Guarda tus imágenes (<code>.png</code>, <code>.webp</code> o <code>.jpg</code>) en la carpeta{' '}
-                <code className="rounded bg-black/40 px-1.5 py-0.5 text-[#ffe37a]">public/cards/</code>{' '}
-                con el nombre exacto de cada carta (ej. <code>dragon.png</code>, <code>back.png</code>) y haz{' '}
-                <code>git push</code>. Se cargarán automáticamente en la web.
+              <p className="mt-1 text-[#26202b]">
+                Guarda tus imágenes (<code>.png</code>, <code>.webp</code>, <code>.jpg</code>) en{' '}
+                <code className="rounded bg-[#0d0b0e] px-1.5 py-0.5 text-[#ff8c3a]">public/cards/</code>{' '}
+                con el nombre de la carta y haz <code>git push</code>.
               </p>
             </div>
 
@@ -135,22 +139,22 @@ export function CardArtModal({ onClose }: CardArtModalProps) {
               }}
               onDragLeave={() => setDraggingBulk(false)}
               onDrop={handleDrop}
-              className={`flex flex-col justify-between rounded-2xl border-2 border-dashed p-4 text-sm transition ${
+              className={`flex flex-col justify-between rounded-2xl border-[3px] border-dashed p-3.5 text-xs font-bold transition sm:text-sm ${
                 draggingBulk
-                  ? 'border-[#ffe37a] bg-[#e0a825]/25'
-                  : 'border-white/30 bg-black/20 hover:border-[#f6c94c]/70'
+                  ? 'border-[#ff8c3a] bg-[#ff8c3a]/25'
+                  : 'border-[#d5e0d9]/50 bg-[#1d1923]/70 hover:border-[#ff8c3a]'
               }`}
             >
               <div>
-                <p className="font-display text-base text-[#ffe37a]">
-                  ⚡ Vista previa rápida aquí (arrastra varias imágenes)
+                <p className="font-display text-sm font-extrabold text-[#ff8c3a]">
+                  ⚡ Probar imágenes aquí al instante
                 </p>
-                <p className="mt-1 text-xs text-white/80">
-                  Suelta aquí tus archivos (ej. <code>lobo.png</code>, <code>fuego.webp</code>,{' '}
-                  <code>back.png</code>) para probarlos al momento en este navegador.
+                <p className="mt-0.5 text-xs opacity-90">
+                  Arrastra varias imágenes a la vez o selecciónalas para previsualizarlas en este
+                  navegador.
                 </p>
               </div>
-              <div className="mt-3 flex items-center gap-2">
+              <div className="mt-2.5">
                 <input
                   ref={bulkInputRef}
                   type="file"
@@ -165,7 +169,7 @@ export function CardArtModal({ onClose }: CardArtModalProps) {
                 <button
                   type="button"
                   onClick={() => bulkInputRef.current?.click()}
-                  className="rounded-full bg-[#f6c94c] px-4 py-1.5 font-display text-xs font-bold text-[#2a1b12] shadow hover:brightness-105"
+                  className="comic-btn rounded-xl bg-[#ff8c3a] px-3.5 py-1.5 font-display text-xs font-extrabold text-[#0d0b0e]"
                 >
                   Seleccionar varias imágenes
                 </button>
@@ -174,33 +178,28 @@ export function CardArtModal({ onClose }: CardArtModalProps) {
           </div>
 
           {statusMessage && (
-            <p className="mt-3 rounded-xl bg-[#e0a825]/20 px-4 py-2 text-center text-sm font-bold text-[#ffe37a]">
+            <p className="comic-box-sm mt-3 rounded-xl bg-[#64c845] px-4 py-2 text-center text-xs font-extrabold text-[#0d0b0e] sm:text-sm">
               {statusMessage}
             </p>
           )}
 
-          {/* Card Grid */}
-          <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
             {ALL_KEYS.map((key) => {
               const isBack = key === 'back'
               const art = getCardArt(key)
-              const label = isBack ? 'Reverso común' : CARD_DEFS[key].name
+              const label = isBack ? 'Reverso' : CARD_DEFS[key].name
               return (
                 <div
                   key={key}
-                  className="flex flex-col items-center rounded-2xl border border-white/15 bg-black/25 p-3"
+                  className="flex flex-col items-center rounded-2xl border-[2.5px] border-[#0d0b0e] bg-[#26202a] p-2.5 shadow-[3px_3px_0_#0d0b0e]"
                 >
-                  <CardView
-                    defId={isBack ? undefined : key}
-                    faceUp={!isBack}
-                    compact
-                  />
-                  <p className="mt-2 font-display text-sm">{label}</p>
-                  <code className="mt-0.5 rounded bg-black/40 px-1.5 py-0.5 text-[11px] text-[#ffe37a]">
+                  <CardView defId={isBack ? undefined : key} faceUp={!isBack} compact />
+                  <p className="mt-2 font-display text-sm font-extrabold">{label}</p>
+                  <code className="mt-0.5 rounded bg-black/40 px-1.5 py-0.5 text-[10px] text-[#ff8c3a]">
                     {key}.png
                   </code>
                   <div className="mt-2 flex items-center gap-1.5">
-                    <label className="cursor-pointer rounded-full bg-[#fff6e8] px-2.5 py-1 text-[11px] font-extrabold text-[#2a1b12] hover:brightness-95">
+                    <label className="comic-btn cursor-pointer rounded-lg bg-[#d5e0d9] px-2.5 py-1 font-display text-[11px] font-extrabold text-[#0d0b0e]">
                       {art ? 'Cambiar' : 'Adjuntar'}
                       <input
                         type="file"
@@ -216,20 +215,13 @@ export function CardArtModal({ onClose }: CardArtModalProps) {
                           playClick()
                           void removeLocalCardArt(key)
                         }}
-                        className="rounded-full bg-white/15 px-2 py-1 text-[11px] font-bold hover:bg-[#d6453d]"
+                        className="comic-btn rounded-lg bg-[#dc382e] px-2 py-1 text-[11px] font-extrabold text-white"
                         title="Quitar imagen local"
                       >
                         ✕
                       </button>
                     )}
                   </div>
-                  <span className="mt-1 text-[10px] text-white/60">
-                    {art?.source === 'local'
-                      ? 'Vista previa local'
-                      : art?.source === 'folder'
-                        ? `En public/cards/${art.filename}`
-                        : 'Emoji provisional'}
-                  </span>
                 </div>
               )
             })}
