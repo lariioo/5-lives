@@ -11,6 +11,33 @@ import {
   type GameState,
   type PlayerId,
 } from '../engine/index.ts'
+import {
+  clearRoomCodeFromUrl,
+  OnlineSession,
+  roleToPlayerId,
+  savePlayerName,
+  type OnlineMessage,
+  type OnlinePhase,
+  type OnlineRole,
+} from '../utils/online.ts'
+
+export interface OnlineUiState {
+  phase: OnlinePhase
+  role: OnlineRole | null
+  roomCode: string
+  statusMessage: string
+  myRematchReady: boolean
+  rivalRematchReady: boolean
+}
+
+const INITIAL_ONLINE: OnlineUiState = {
+  phase: 'idle',
+  role: null,
+  roomCode: '',
+  statusMessage: '',
+  myRematchReady: false,
+  rivalRematchReady: false,
+}
 
 function needsPrivacy(state: GameState): boolean {
   return (
@@ -21,16 +48,207 @@ function needsPrivacy(state: GameState): boolean {
   )
 }
 
+function isActionAllowedForGuest(action: GameAction): boolean {
+  if (action.type === 'CONFIRM_COMBAT' || action.type === 'START_NEXT_ROUND') return true
+  return action.player === 1
+}
+
 export function useGame() {
   const [state, setState] = useState<GameState | null>(null)
   const [privacyFor, setPrivacyFor] = useState<PlayerId | null>(null)
   const [botPaused, setBotPaused] = useState(false)
+  const [online, setOnline] = useState<OnlineUiState>(INITIAL_ONLINE)
+
   const stateRef = useRef<GameState | null>(null)
   stateRef.current = state
+
+  const sessionRef = useRef<OnlineSession | null>(null)
+  const hostConfigRef = useRef<{
+    hostName: string
+    guestName: string
+    expansions: ExpansionFlags
+    custom?: CustomRules
+  } | null>(null)
+
+  const rematchRef = useRef<{ my: boolean; rival: boolean }>({ my: false, rival: false })
+
+  const destroyOnline = useCallback(() => {
+    if (sessionRef.current) {
+      sessionRef.current.destroy()
+      sessionRef.current = null
+    }
+    hostConfigRef.current = null
+    rematchRef.current = { my: false, rival: false }
+    setOnline(INITIAL_ONLINE)
+  }, [])
+
+  useEffect(() => destroyOnline, [destroyOnline])
+
+  const startHostOnlineMatch = useCallback((guestName: string) => {
+    const cfg = hostConfigRef.current
+    const session = sessionRef.current
+    if (!cfg || !session) return
+    cfg.guestName = guestName
+    const next = createGame({
+      mode: 'online',
+      names: [cfg.hostName, cfg.guestName],
+      expansions: cfg.expansions,
+      custom: cfg.custom,
+      seed: Date.now(),
+    })
+    rematchRef.current = { my: false, rival: false }
+    stateRef.current = next
+    setState(next)
+    setPrivacyFor(null)
+    setOnline((prev) => ({
+      ...prev,
+      myRematchReady: false,
+      rivalRematchReady: false,
+    }))
+    session.send({ type: 'STATE', state: next })
+  }, [])
+
+  const maybeTriggerRematch = useCallback(() => {
+    const session = sessionRef.current
+    if (!session || session.getRole() !== 'host') return
+    if (rematchRef.current.my && rematchRef.current.rival && hostConfigRef.current) {
+      startHostOnlineMatch(hostConfigRef.current.guestName)
+    }
+  }, [startHostOnlineMatch])
+
+  const handleOnlineMessage = useCallback(
+    (msg: OnlineMessage) => {
+      const session = sessionRef.current
+      if (!session) return
+
+      if (msg.type === 'HELLO' && session.getRole() === 'host') {
+        startHostOnlineMatch(msg.name.trim() || 'Invitado')
+        return
+      }
+
+      if (msg.type === 'STATE' && session.getRole() === 'guest') {
+        rematchRef.current = { my: false, rival: false }
+        stateRef.current = msg.state
+        setState(msg.state)
+        setPrivacyFor(null)
+        setOnline((prev) => ({
+          ...prev,
+          myRematchReady: false,
+          rivalRematchReady: false,
+        }))
+        return
+      }
+
+      if (msg.type === 'ACTION' && session.getRole() === 'host') {
+        const current = stateRef.current
+        if (!current || current.mode !== 'online') return
+        if (!isActionAllowedForGuest(msg.action)) return
+        const next = applyAction(current, msg.action)
+        stateRef.current = next
+        setState(next)
+        session.send({ type: 'STATE', state: next })
+        return
+      }
+
+      if (msg.type === 'REMATCH_VOTE') {
+        rematchRef.current.rival = msg.ready
+        setOnline((prev) => ({ ...prev, rivalRematchReady: msg.ready }))
+        maybeTriggerRematch()
+      }
+    },
+    [startHostOnlineMatch, maybeTriggerRematch],
+  )
+
+  const createSession = useCallback(
+    (role: OnlineRole) => {
+      destroyOnline()
+      setOnline({
+        ...INITIAL_ONLINE,
+        role,
+        phase: role === 'host' ? 'creating' : 'joining',
+      })
+      const session = new OnlineSession({
+        onRoomCode: (code) => {
+          setOnline((prev) => ({ ...prev, roomCode: code }))
+        },
+        onPhaseChange: (phase, message) => {
+          setOnline((prev) => ({
+            ...prev,
+            phase,
+            statusMessage: message ?? '',
+          }))
+        },
+        onMessage: handleOnlineMessage,
+      })
+      sessionRef.current = session
+      return session
+    },
+    [destroyOnline, handleOnlineMessage],
+  )
+
+  const hostOnline = useCallback(
+    (hostName: string, expansions: ExpansionFlags, custom?: CustomRules) => {
+      const cleanName = hostName.trim() || 'Anfitrión'
+      savePlayerName(cleanName)
+      clearRoomCodeFromUrl()
+      stateRef.current = null
+      setState(null)
+      setPrivacyFor(null)
+      setBotPaused(false)
+      const session = createSession('host')
+      hostConfigRef.current = {
+        hostName: cleanName,
+        guestName: 'Invitado',
+        expansions,
+        custom,
+      }
+      session.hostRoom()
+    },
+    [createSession],
+  )
+
+  const joinOnline = useCallback(
+    (roomCode: string, guestName: string) => {
+      const cleanName = guestName.trim() || 'Invitado'
+      savePlayerName(cleanName)
+      clearRoomCodeFromUrl()
+      stateRef.current = null
+      setState(null)
+      setPrivacyFor(null)
+      setBotPaused(false)
+      const session = createSession('guest')
+      session.joinRoom(roomCode, cleanName)
+    },
+    [createSession],
+  )
+
+  const requestRematch = useCallback(() => {
+    const session = sessionRef.current
+    if (!session) return
+    rematchRef.current.my = true
+    setOnline((prev) => ({ ...prev, myRematchReady: true }))
+    session.send({ type: 'REMATCH_VOTE', ready: true })
+    maybeTriggerRematch()
+  }, [maybeTriggerRematch])
 
   const dispatch = useCallback((action: GameAction) => {
     const current = stateRef.current
     if (!current) return
+
+    if (current.mode === 'online') {
+      const session = sessionRef.current
+      if (!session) return
+      if (session.getRole() === 'guest') {
+        session.send({ type: 'ACTION', action })
+        return
+      }
+      const next = applyAction(current, action)
+      stateRef.current = next
+      setState(next)
+      session.send({ type: 'STATE', state: next })
+      return
+    }
+
     const next = applyAction(current, action)
     stateRef.current = next
     setState(next)
@@ -50,21 +268,24 @@ export function useGame() {
       names: [string, string],
       custom?: CustomRules,
     ) => {
+      destroyOnline()
       const game = createGame({ mode, expansions, names, custom, seed: Date.now() })
       stateRef.current = game
       setState(game)
       setPrivacyFor(mode === 'local' ? game.currentPlayer : null)
       setBotPaused(false)
     },
-    [],
+    [destroyOnline],
   )
 
   const reset = useCallback(() => {
+    destroyOnline()
+    clearRoomCodeFromUrl()
     stateRef.current = null
     setState(null)
     setPrivacyFor(null)
     setBotPaused(false)
-  }, [])
+  }, [destroyOnline])
 
   const acting = state ? getActingPlayer(state) : null
 
@@ -83,13 +304,18 @@ export function useGame() {
   const human = useMemo<PlayerId>(() => {
     if (!state) return 0
     if (state.mode === 'bot') return 0
+    if (state.mode === 'online') return online.role ? roleToPlayerId(online.role) : 0
     return privacyFor ?? acting ?? 0
-  }, [state, privacyFor, acting])
+  }, [state, online.role, privacyFor, acting])
 
   return {
     state,
     dispatch,
     start,
+    hostOnline,
+    joinOnline,
+    requestRematch,
+    online,
     reset,
     acting,
     privacyFor,

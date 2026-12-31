@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { CardArtModal } from './components/CardArtModal.tsx'
 import { GameScreen } from './components/GameScreen.tsx'
 import { MenuScreen } from './components/MenuScreen.tsx'
+import { OnlineLobbyScreen } from './components/OnlineLobbyScreen.tsx'
 import { RulesModal } from './components/RulesModal.tsx'
 import { useGame } from './hooks/useGame.ts'
 
@@ -10,9 +11,28 @@ export default function App() {
   const [rules, setRules] = useState(false)
   const [artOpen, setArtOpen] = useState(false)
 
+  const inOnlineLobby = !game.state && game.online.phase !== 'idle'
+
   return (
     <>
-      {!game.state ? (
+      {game.state ? (
+        <GameScreen
+          state={game.state}
+          viewer={game.human}
+          acting={game.acting}
+          privacyFor={game.privacyFor}
+          online={game.online}
+          onAction={game.dispatch}
+          onConfirmPrivacy={game.confirmPrivacy}
+          onRematch={game.requestRematch}
+          onRules={() => setRules(true)}
+          onOpenArt={() => setArtOpen(true)}
+          onBotPauseChange={game.setBotPaused}
+          onExit={game.reset}
+        />
+      ) : inOnlineLobby ? (
+        <OnlineLobbyScreen online={game.online} onCancel={game.reset} />
+      ) : (
         <MenuScreen
           onStart={(mode, expansions, custom) =>
             game.start(
@@ -22,21 +42,10 @@ export default function App() {
               custom,
             )
           }
+          onHostOnline={game.hostOnline}
+          onJoinOnline={game.joinOnline}
           onRules={() => setRules(true)}
           onOpenArt={() => setArtOpen(true)}
-        />
-      ) : (
-        <GameScreen
-          state={game.state}
-          viewer={game.human}
-          acting={game.acting}
-          privacyFor={game.privacyFor}
-          onAction={game.dispatch}
-          onConfirmPrivacy={game.confirmPrivacy}
-          onRules={() => setRules(true)}
-          onOpenArt={() => setArtOpen(true)}
-          onBotPauseChange={game.setBotPaused}
-          onExit={game.reset}
         />
       )}
       {rules && <RulesModal onClose={() => setRules(false)} />}

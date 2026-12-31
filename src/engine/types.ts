@@ -24,7 +24,7 @@ export type CardId =
 
 export type CardRole = 'attack' | 'defense' | 'special'
 export type DualMode = 'attack' | 'defense'
-export type GameMode = 'bot' | 'local'
+export type GameMode = 'bot' | 'local' | 'online'
 export type Winner = PlayerId | 'draw' | null
 
 export type Phase =

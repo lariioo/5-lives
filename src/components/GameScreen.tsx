@@ -13,6 +13,7 @@ import {
   winnerHeadline,
 } from '../engine/text.ts'
 import type { CardId, DualMode, GameAction, GameState, PlayedCard, PlayerId } from '../engine/types.ts'
+import type { OnlineUiState } from '../hooks/useGame.ts'
 import {
   isSoundMuted,
   playBlock,
@@ -48,8 +49,10 @@ interface GameScreenProps {
   viewer: PlayerId
   acting: PlayerId | null
   privacyFor: PlayerId | null
+  online?: OnlineUiState
   onAction: (action: GameAction) => void
   onConfirmPrivacy: () => void
+  onRematch?: () => void
   onRules: () => void
   onOpenArt: () => void
   onBotPauseChange: (paused: boolean) => void
@@ -339,8 +342,10 @@ export function GameScreen({
   viewer,
   acting,
   privacyFor,
+  online,
   onAction,
   onConfirmPrivacy,
+  onRematch,
   onRules,
   onOpenArt,
   onBotPauseChange,
@@ -954,7 +959,8 @@ export function GameScreen({
             ([, e]) => e.played.card.defId === 'ladron' && e.player === thiefId,
           )
 
-          const canRevealStolen = state.mode === 'bot' && Boolean(stolenCard)
+          const canRevealStolen =
+            (state.mode === 'bot' || state.mode === 'online') && Boolean(stolenCard)
           const title =
             thiefId === viewer
               ? '¡Tu Ladrón roba una carta!'
@@ -1439,6 +1445,9 @@ export function GameScreen({
     if (state.mode === 'bot' && acting === 1) {
       return state.pending ? `🤖 Bot: ${phaseLabel(state)}` : '🤖 Turno del Bot…'
     }
+    if (state.mode === 'online' && acting !== null && acting !== viewer) {
+      return state.pending ? `🌐 ${foe.name} está decidiendo…` : `🌐 Turno de ${foe.name}…`
+    }
     if (myTurn) {
       if (state.pending) return phaseLabel(state)
       return `🟢 Tu turno (${me.table.length}/${state.maxCardsPerAssault})`
@@ -1542,6 +1551,19 @@ export function GameScreen({
           <span className="comic-box-sm rounded-xl bg-[#d5e0d9] px-2 py-1 font-display text-[11px] font-extrabold leading-none text-[#0d0b0e] sm:text-xs">
             Asalto {state.assault}
           </span>
+          {state.mode === 'online' && online?.roomCode && (
+            <span
+              className={`comic-box-sm rounded-xl px-2 py-1 font-display text-[10px] font-extrabold leading-none sm:text-xs ${
+                online.phase === 'disconnected' || online.phase === 'error'
+                  ? 'bg-[#dc382e] text-white'
+                  : 'bg-[#64c845] text-[#0d0b0e]'
+              }`}
+            >
+              {online.phase === 'disconnected' || online.phase === 'error'
+                ? '🔴 Sin conexión'
+                : `🟢 ${online.roomCode}`}
+            </span>
+          )}
           {state.expansions.bestOf3 && (
             <span className="comic-box-sm rounded-xl bg-[#ff8c3a] px-2 py-1 font-display text-[11px] font-extrabold leading-none text-[#0d0b0e] sm:text-xs">
               {state.scores[0]}-{state.scores[1]}
@@ -2264,7 +2286,7 @@ export function GameScreen({
         {state.phase === 'combat' &&
           state.lastCombat &&
           combatFinished &&
-          (state.mode === 'local' || viewer === 0) && (
+          (state.mode !== 'bot' || viewer === 0) && (
             <motion.div
               initial={{ opacity: 0, y: 12, scale: 0.94 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -2457,7 +2479,9 @@ export function GameScreen({
               ? '🤝 Ronda empatada'
               : state.roundWinner === null
                 ? 'Fin de ronda'
-                : roundWinnerHeadline(state.players[state.roundWinner].name)}
+                : state.mode === 'online' && state.roundWinner === viewer
+                  ? '🎉 ¡Has ganado la ronda!'
+                  : roundWinnerHeadline(state.players[state.roundWinner].name)}
           </h2>
           <p className="mt-2 text-lg font-extrabold text-[#26202a]">
             Marcador {state.scores[0]} - {state.scores[1]}
@@ -2475,6 +2499,30 @@ export function GameScreen({
         </Modal>
       )}
 
+      {/* Online Disconnect Overlay */}
+      {state.mode === 'online' &&
+        (online?.phase === 'disconnected' || online?.phase === 'error') &&
+        state.phase !== 'game_over' && (
+          <Modal>
+            <span className="comic-box-sm inline-block rounded-lg bg-[#dc382e] px-3 py-0.5 font-display text-xs font-extrabold text-white">
+              CONEXIÓN PERDIDA
+            </span>
+            <h2 className="mt-2 font-display text-2xl font-extrabold text-[#0d0b0e]">
+              {online.statusMessage || 'Tu rival se ha desconectado.'}
+            </h2>
+            <button
+              type="button"
+              className="comic-btn mt-5 w-full rounded-2xl bg-[#26202a] px-6 py-3 font-display text-base font-extrabold text-white"
+              onClick={() => {
+                playClick()
+                onExit()
+              }}
+            >
+              Volver al menú
+            </button>
+          </Modal>
+        )}
+
       {/* Game Over Modal */}
       {state.phase === 'game_over' && (
         <Modal>
@@ -2486,11 +2534,37 @@ export function GameScreen({
               ? '🤝 Empate'
               : state.winner === null
                 ? 'Fin de partida'
-                : winnerHeadline(state.players[state.winner].name)}
+                : state.mode === 'online' && state.winner === viewer
+                  ? '🏆 ¡Has ganado!'
+                  : winnerHeadline(state.players[state.winner].name)}
           </h2>
+          {state.mode === 'online' && online?.phase === 'connected' && onRematch && (
+            <div className="mt-4">
+              {online.rivalRematchReady && !online.myRematchReady && (
+                <p className="mb-2 font-display text-xs font-extrabold text-[#8345bd]">
+                  🔥 ¡{foe.name} quiere la revancha!
+                </p>
+              )}
+              <button
+                type="button"
+                disabled={online.myRematchReady}
+                className="comic-btn w-full rounded-2xl bg-[#64c845] px-6 py-3 font-display text-base font-extrabold text-[#0d0b0e] disabled:opacity-75"
+                onClick={() => {
+                  playClick()
+                  onRematch()
+                }}
+              >
+                {online.myRematchReady
+                  ? `⏳ Esperando a ${foe.name}…`
+                  : online.rivalRematchReady
+                    ? '🔄 Aceptar revancha'
+                    : '🔄 Pedir revancha'}
+              </button>
+            </div>
+          )}
           <button
             type="button"
-            className="comic-btn mt-5 w-full rounded-2xl bg-[#dc382e] px-6 py-3 font-display text-base font-extrabold text-white"
+            className="comic-btn mt-3 w-full rounded-2xl bg-[#dc382e] px-6 py-3 font-display text-base font-extrabold text-white"
             onClick={() => {
               playClick()
               onExit()
