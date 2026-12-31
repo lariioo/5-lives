@@ -49,7 +49,7 @@ interface CardViewProps {
   fanAngle?: number
   fanY?: number
   layoutId?: string
-  onHoverChange?: (hovering: boolean) => void
+  onHoverChange?: (hovering: boolean, rect?: DOMRect) => void
   onDoubleClick?: () => void
   onClick?: () => void
 }
@@ -176,7 +176,7 @@ export function CardView({
 
   const handlePointerEnter = (e: PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'mouse' && faceUp && def) {
-      onHoverChange?.(true)
+      onHoverChange?.(true, e.currentTarget.getBoundingClientRect())
     }
   }
 

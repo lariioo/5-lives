@@ -83,7 +83,7 @@ export function DrawDeckPile({ count, pulseDelta = null }: DrawDeckPileProps) {
 interface DiscardPileProps {
   cards: CardInstance[]
   onClick: () => void
-  onHoverTop?: (card: CardInstance | null) => void
+  onHoverTop?: (card: CardInstance | null, rect?: DOMRect) => void
 }
 
 function TopDiscardArt({ defId }: { defId: CardId }) {
@@ -117,7 +117,9 @@ export function DiscardPile({ cards, onClick, onHoverTop }: DiscardPileProps) {
         if (count > 0) playHover()
       }}
       onPointerEnter={(e) => {
-        if (e.pointerType === 'mouse' && topCard) onHoverTop?.(topCard)
+        if (e.pointerType === 'mouse' && topCard) {
+          onHoverTop?.(topCard, e.currentTarget.getBoundingClientRect())
+        }
       }}
       onPointerLeave={(e) => {
         if (e.pointerType === 'mouse') onHoverTop?.(null)

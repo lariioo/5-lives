@@ -326,6 +326,7 @@ export function GameScreen({
   const [hoveredCard, setHoveredCard] = useState<{
     uid: string
     defId: CardId
+    rect: { left: number; top: number; width: number; height: number }
     magoBonus?: number
     dualMode?: DualMode | null
     blocked?: boolean
@@ -1526,9 +1527,9 @@ export function GameScreen({
                   key={card.uid}
                   defId={card.defId}
                   compact
-                  onHoverChange={(over) =>
-                    over
-                      ? setHoveredCard({ uid: card.uid, defId: card.defId })
+                  onHoverChange={(over, rect) =>
+                    over && rect
+                      ? setHoveredCard({ uid: card.uid, defId: card.defId, rect })
                       : clearCardHover(card.uid)
                   }
                   onClick={() => setInspectedCard(card.defId)}
@@ -1556,11 +1557,12 @@ export function GameScreen({
                       callout={cardCallouts[played.card.uid] ?? null}
                       sourceActive={sourceUid === played.card.uid}
                       selected={isTarget}
-                      onHoverChange={(over) =>
-                        over && isVisible
+                      onHoverChange={(over, rect) =>
+                        over && isVisible && rect
                           ? setHoveredCard({
                               uid: played.card.uid,
                               defId: played.card.defId,
+                              rect,
                               magoBonus: played.magoBonus,
                               dualMode: played.dualMode,
                               blocked: played.blocked,
@@ -1598,9 +1600,9 @@ export function GameScreen({
                 playClick()
                 setDiscardOwner(rival)
               }}
-              onHoverTop={(top) =>
-                top
-                  ? setHoveredCard({ uid: `disc-${top.uid}`, defId: top.defId })
+              onHoverTop={(top, rect) =>
+                top && rect
+                  ? setHoveredCard({ uid: `disc-${top.uid}`, defId: top.defId, rect })
                   : setHoveredCard((curr) => (curr?.uid.startsWith('disc-') ? null : curr))
               }
             />
@@ -1739,11 +1741,12 @@ export function GameScreen({
                       callout={cardCallouts[played.card.uid] ?? null}
                       sourceActive={sourceUid === played.card.uid}
                       selected={isTarget}
-                      onHoverChange={(over) =>
-                        over
+                      onHoverChange={(over, rect) =>
+                        over && rect
                           ? setHoveredCard({
                               uid: played.card.uid,
                               defId: played.card.defId,
+                              rect,
                               magoBonus: played.magoBonus,
                               dualMode: played.dualMode,
                               blocked: played.blocked,
@@ -1779,9 +1782,9 @@ export function GameScreen({
                 playClick()
                 setDiscardOwner(viewer)
               }}
-              onHoverTop={(top) =>
-                top
-                  ? setHoveredCard({ uid: `disc-${top.uid}`, defId: top.defId })
+              onHoverTop={(top, rect) =>
+                top && rect
+                  ? setHoveredCard({ uid: `disc-${top.uid}`, defId: top.defId, rect })
                   : setHoveredCard((curr) => (curr?.uid.startsWith('disc-') ? null : curr))
               }
             />
@@ -1987,9 +1990,9 @@ export function GameScreen({
                     callout={cardCallouts[card.uid] ?? null}
                     fanAngle={fanAngle}
                     fanY={fanY}
-                    onHoverChange={(over) =>
-                      over
-                        ? setHoveredCard({ uid: card.uid, defId: card.defId })
+                    onHoverChange={(over, rect) =>
+                      over && rect
+                        ? setHoveredCard({ uid: card.uid, defId: card.defId, rect })
                         : clearCardHover(card.uid)
                     }
                     onClick={() => toggleHandCard(card.uid)}
@@ -2174,9 +2177,9 @@ export function GameScreen({
                     defId={card.defId}
                     compact
                     selected
-                    onHoverChange={(over) =>
-                      over
-                        ? setHoveredCard({ uid: card.uid, defId: card.defId })
+                    onHoverChange={(over, rect) =>
+                      over && rect
+                        ? setHoveredCard({ uid: card.uid, defId: card.defId, rect })
                         : clearCardHover(card.uid)
                     }
                     onClick={() =>
@@ -2190,44 +2193,59 @@ export function GameScreen({
         )}
       </AnimatePresence>
 
-      {/* Balatro-style Floating Hover Card Magnifier (mouse hover, non-blocking!) */}
+      {/* Balatro-style Floating Hover Card Magnifier — anchored directly over the hovered card! */}
       <AnimatePresence>
-        {hoveredCard && !inspectedCard && (
-          <motion.div
-            key={hoveredCard.uid}
-            initial={{ opacity: 0, scale: 0.88, y: 12, rotate: -3 }}
-            animate={{ opacity: 1, scale: 1, y: 0, rotate: -1 }}
-            exit={{ opacity: 0, scale: 0.9, y: 8 }}
-            transition={{ type: 'spring', stiffness: 480, damping: 26 }}
-            className="pointer-events-none fixed right-4 top-16 z-50 hidden flex-col items-center gap-2 sm:flex"
-          >
-            <CardView
-              defId={hoveredCard.defId}
-              large
-              magoBonus={hoveredCard.magoBonus}
-              dualMode={hoveredCard.dualMode}
-              blocked={hoveredCard.blocked}
-            />
-            <div className="stone-plaque w-56 rounded-2xl px-3.5 py-2 text-center sm:w-64">
-              <p className="font-display text-sm font-extrabold text-[#0d0b0e]">
-                {CARD_DEFS[hoveredCard.defId].name}
-              </p>
-              <p className="mt-0.5 text-xs font-bold text-[#26202a]">
-                {CARD_DEFS[hoveredCard.defId].blurb}
-              </p>
-              {hoveredCard.magoBonus ? (
-                <p className="mt-1 text-[11px] font-extrabold text-[#b45309]">
-                  ✨ Potenciada +{hoveredCard.magoBonus} por Mago
+        {hoveredCard && !inspectedCard && (() => {
+          const vw = typeof window !== 'undefined' ? window.innerWidth : 1280
+          const vh = typeof window !== 'undefined' ? window.innerHeight : 800
+          const previewW = 224
+          const previewH = 360
+          const centerX = hoveredCard.rect.left + hoveredCard.rect.width / 2
+          const left = Math.max(12, Math.min(vw - previewW - 12, centerX - previewW / 2))
+          const isLowerHalf = hoveredCard.rect.top + hoveredCard.rect.height / 2 > vh * 0.52
+          const rawTop = isLowerHalf
+            ? hoveredCard.rect.top + hoveredCard.rect.height - previewH + 6
+            : hoveredCard.rect.top - 8
+          const top = Math.max(12, Math.min(vh - previewH - 12, rawTop))
+
+          return (
+            <motion.div
+              key={hoveredCard.uid}
+              initial={{ opacity: 0, scale: 0.72 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.8 }}
+              transition={{ type: 'spring', stiffness: 520, damping: 28 }}
+              style={{ left, top, width: previewW }}
+              className="pointer-events-none fixed z-50 hidden flex-col items-center gap-1.5 sm:flex"
+            >
+              <CardView
+                defId={hoveredCard.defId}
+                large
+                magoBonus={hoveredCard.magoBonus}
+                dualMode={hoveredCard.dualMode}
+                blocked={hoveredCard.blocked}
+              />
+              <div className="stone-plaque w-full rounded-2xl px-3 py-1.5 text-center">
+                <p className="font-display text-xs font-extrabold text-[#0d0b0e] sm:text-sm">
+                  {CARD_DEFS[hoveredCard.defId].name}
                 </p>
-              ) : null}
-              {hoveredCard.blocked ? (
-                <p className="mt-1 text-[11px] font-extrabold text-[#dc382e]">
-                  ☠️ Ataque bloqueado por Esqueleto
+                <p className="mt-0.5 text-[11px] font-bold leading-snug text-[#26202a]">
+                  {CARD_DEFS[hoveredCard.defId].blurb}
                 </p>
-              ) : null}
-            </div>
-          </motion.div>
-        )}
+                {hoveredCard.magoBonus ? (
+                  <p className="mt-0.5 text-[10px] font-extrabold text-[#b45309]">
+                    ✨ Potenciada +{hoveredCard.magoBonus} por Mago
+                  </p>
+                ) : null}
+                {hoveredCard.blocked ? (
+                  <p className="mt-0.5 text-[10px] font-extrabold text-[#dc382e]">
+                    ☠️ Ataque bloqueado por Esqueleto
+                  </p>
+                ) : null}
+              </div>
+            </motion.div>
+          )
+        })()}
       </AnimatePresence>
 
       {/* Card Zoom Lightbox (tap fallback on touch/mobile!) */}
