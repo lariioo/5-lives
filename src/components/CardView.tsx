@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react'
+import { useState, type MouseEvent, type PointerEvent } from 'react'
 import { CARD_DEFS } from '../engine/catalog.ts'
 import type { CardId, DualMode } from '../engine/types.ts'
 import { useCardArt } from '../utils/cardArt.ts'
@@ -51,8 +51,9 @@ interface CardViewProps {
   fanY?: number
   hoverOrigin?: 'bottom' | 'center' | 'top'
   disableHoverZoom?: boolean
+  scrubUid?: string
+  touchScrubActive?: boolean
   layoutId?: string
-  onLongPress?: () => void
   onDoubleClick?: () => void
   onClick?: () => void
 }
@@ -136,8 +137,9 @@ export function CardView({
   fanY = 0,
   hoverOrigin = 'center',
   disableHoverZoom = false,
+  scrubUid,
+  touchScrubActive = false,
   layoutId,
-  onLongPress,
   onDoubleClick,
   onClick,
 }: CardViewProps) {
@@ -145,19 +147,6 @@ export function CardView({
   const backArt = useCardArt('back')
   const [tilt, setTilt] = useState({ rx: 0, ry: 0, gx: 50, gy: 50, hovering: false })
   const [mouseHoverZoom, setMouseHoverZoom] = useState(false)
-  const longPressTimerRef = useRef<number | null>(null)
-  const longPressOriginRef = useRef<{ x: number; y: number } | null>(null)
-  const longPressFiredRef = useRef(false)
-
-  const clearLongPress = () => {
-    if (longPressTimerRef.current !== null) {
-      window.clearTimeout(longPressTimerRef.current)
-      longPressTimerRef.current = null
-    }
-    longPressOriginRef.current = null
-  }
-
-  useEffect(() => clearLongPress, [])
 
   const def = defId ? CARD_DEFS[defId] : null
   const hasFrontArt = Boolean(def && frontArt)
@@ -203,47 +192,10 @@ export function CardView({
   }
 
   const handlePointerLeave = (e: PointerEvent<HTMLDivElement>) => {
-    clearLongPress()
     if (e.pointerType === 'mouse') {
       setMouseHoverZoom(false)
       setTilt({ rx: 0, ry: 0, gx: 50, gy: 50, hovering: false })
     }
-  }
-
-  const handlePointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType === 'mouse' || !faceUp || !def || !onLongPress) return
-    clearLongPress()
-    longPressFiredRef.current = false
-    longPressOriginRef.current = { x: e.clientX, y: e.clientY }
-    longPressTimerRef.current = window.setTimeout(() => {
-      longPressTimerRef.current = null
-      longPressOriginRef.current = null
-      longPressFiredRef.current = true
-      playHover()
-      onLongPress()
-    }, 340)
-  }
-
-  const handlePointerMove = (e: PointerEvent<HTMLDivElement>) => {
-    const origin = longPressOriginRef.current
-    if (!origin) return
-    const dx = e.clientX - origin.x
-    const dy = e.clientY - origin.y
-    if (dx * dx + dy * dy > 100) {
-      clearLongPress()
-    }
-  }
-
-  const handlePointerUpOrCancel = () => {
-    clearLongPress()
-  }
-
-  const handleButtonClick = () => {
-    if (longPressFiredRef.current) {
-      longPressFiredRef.current = false
-      return
-    }
-    onClick?.()
   }
 
   const zoomScale = compact ? 1.65 : 1.58
@@ -271,28 +223,45 @@ export function CardView({
                   rotate: 0,
                   y: zoomY,
                 }
-              : {
-                  scale: tilt.hovering ? (disableHoverZoom ? 1.04 : 1.08) : sourceActive ? 1.06 : 1,
-                  rotate: tilt.hovering ? 0 : fanAngle,
-                  y: tilt.hovering
-                    ? fanY - (disableHoverZoom ? 4 : 12)
-                    : sourceActive
-                      ? fanY - 7
-                      : fanY,
-                }
+              : touchScrubActive
+                ? {
+                    scale: 1.12,
+                    rotate: 0,
+                    y: fanY - 12,
+                  }
+                : {
+                    scale: tilt.hovering ? (disableHoverZoom ? 1.04 : 1.08) : sourceActive ? 1.06 : 1,
+                    rotate: tilt.hovering ? 0 : fanAngle,
+                    y: tilt.hovering
+                      ? fanY - (disableHoverZoom ? 4 : 12)
+                      : sourceActive
+                        ? fanY - 7
+                        : fanY,
+                  }
 
   return (
     <div
       className="no-callout card-perspective relative shrink-0 overflow-visible"
       style={{
-        zIndex: isZoomed ? 60 : tilt.hovering ? 30 : vfx ? 25 : sourceActive ? 20 : 1,
+        zIndex: isZoomed
+          ? 60
+          : touchScrubActive
+            ? 40
+            : tilt.hovering
+              ? 30
+              : vfx
+                ? 25
+                : sourceActive
+                  ? 20
+                  : 1,
       }}
+      data-scrub-card={faceUp && def && scrubUid ? def.id : undefined}
+      data-scrub-uid={faceUp && def && scrubUid ? scrubUid : undefined}
+      data-scrub-mago={faceUp && def && scrubUid ? String(magoBonus) : undefined}
+      data-scrub-dual={faceUp && def && scrubUid && dualMode ? dualMode : undefined}
+      data-scrub-blocked={faceUp && def && scrubUid && blocked ? '1' : undefined}
       onPointerEnter={handlePointerEnter}
       onPointerLeave={handlePointerLeave}
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerUpOrCancel}
-      onPointerCancel={handlePointerUpOrCancel}
       onContextMenu={(e) => e.preventDefault()}
     >
       {/* Floating Balatro-style comic callout chip */}
@@ -370,7 +339,7 @@ export function CardView({
         onMouseMove={handleMouseMove}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
-        onClick={handleButtonClick}
+        onClick={onClick}
         onDoubleClick={onDoubleClick}
         onContextMenu={(e) => e.preventDefault()}
         disabled={!interactive}
@@ -440,7 +409,7 @@ export function CardView({
           style={{
             boxShadow:
               vfxGlow ??
-              (sourceActive
+              (sourceActive || touchScrubActive
                 ? '0 0 0 3px #0d0b0e, 0 0 0 6px #ff8c3a, 0 0 24px 6px rgba(255, 140, 58, 0.75)'
                 : isZoomed
                   ? '0 16px 32px rgba(0,0,0,0.68), 0 0 0 2.5px #ffe066'

@@ -623,6 +623,19 @@ function applyCalamar(state: GameState, targetUid: string): void {
   state.pending = null
 }
 
+function triggerWaitingFantasma(state: GameState, justPlayedPlayer: PlayerId): void {
+  const watcher = otherPlayer(justPlayedPlayer)
+  // If both players already stood, all cards are about to reveal anyway.
+  if (bothPlacementDone(state)) return
+  const waitingFantasma = state.players[watcher].table.find(
+    (card) => card.card.defId === 'fantasma' && !card.resolved,
+  )
+  if (!waitingFantasma) return
+  const hidden = state.players[justPlayedPlayer].table.filter((c) => !c.faceUp)
+  if (hidden.length === 0) return
+  setPending(state, 'fantasma', watcher, waitingFantasma.card.uid, true)
+}
+
 function applyMutable(state: GameState, action: GameAction): void {
   if (action.type === 'PLAY_CARD') {
     if ((state.phase !== 'placement' && state.phase !== 'fantasma') || state.pending) return
@@ -654,9 +667,12 @@ function applyMutable(state: GameState, action: GameAction): void {
         setPending(state, 'fantasma', action.player, card.uid, false)
         return
       }
-      log(state, 'Fantasma no encuentra cartas rivales boca abajo.')
+      log(state, 'Fantasma queda al acecho: revelará cuando el rival baje una carta.')
     }
     nextPlacementPlayer(state)
+    if (!faceUp) {
+      triggerWaitingFantasma(state, action.player)
+    }
     return
   }
 
@@ -715,10 +731,13 @@ function applyMutable(state: GameState, action: GameAction): void {
         setPending(state, 'fantasma', action.player, fantasmaUid, false)
         return
       }
-      log(state, 'Fantasma no encuentra cartas rivales boca abajo.')
+      log(state, 'Fantasma queda al acecho: revelará cuando el rival baje una carta.')
     }
 
     nextPlacementPlayer(state)
+    if (faceDownCount > 0) {
+      triggerWaitingFantasma(state, action.player)
+    }
     return
   }
 
@@ -753,7 +772,7 @@ function applyMutable(state: GameState, action: GameAction): void {
     state.pending = null
     if (pending.type === 'fantasma') {
       state.phase = 'placement'
-      nextPlacementPlayer(state)
+      if (!pending.nested) nextPlacementPlayer(state)
     }
       return
     }
@@ -772,9 +791,13 @@ function applyMutable(state: GameState, action: GameAction): void {
           `Fantasma revela ${ownedCardLower(pname(state, found.player), cardName(found.played.card.defId))}.`,
         )
       }
+      markResolved(findOnTable(state, pending.sourceUid)?.played)
       state.pending = null
       state.phase = 'placement'
-      nextPlacementPlayer(state)
+      if (!pending.nested) {
+        nextPlacementPlayer(state)
+        triggerWaitingFantasma(state, pending.player)
+      }
       return
     }
 

@@ -12,7 +12,7 @@ import {
   roundWinnerHeadline,
   winnerHeadline,
 } from '../engine/text.ts'
-import type { CardId, GameAction, GameState, PlayedCard, PlayerId } from '../engine/types.ts'
+import type { CardId, DualMode, GameAction, GameState, PlayedCard, PlayerId } from '../engine/types.ts'
 import {
   isSoundMuted,
   playBlock,
@@ -27,6 +27,7 @@ import {
   playFire,
   playFlip,
   playHeal,
+  playHover,
   playScoreTick,
   playSteal,
   playSummon,
@@ -351,7 +352,14 @@ export function GameScreen({
   const [logOpen, setLogOpen] = useState(false)
   const [inspectedCard, setInspectedCard] = useState<CardId | null>(null)
   const [selectedHandUids, setSelectedHandUids] = useState<string[]>([])
-  const [previewHandUid, setPreviewHandUid] = useState<string | null>(null)
+  const [touchScrub, setTouchScrub] = useState<{
+    uid: string
+    defId: CardId
+    magoBonus: number
+    dualMode: DualMode | null
+    blocked: boolean
+    placeTop: boolean
+  } | null>(null)
   const [muted, setMuted] = useState(() => isSoundMuted())
   const shakeControls = useAnimationControls()
   const [flashTone, setFlashTone] = useState<'damage' | 'fire' | 'heal' | 'deflect' | null>(null)
@@ -382,6 +390,11 @@ export function GameScreen({
   const prevStateRef = useRef<GameState | null>(null)
   const combatTimersRef = useRef<number[]>([])
   const eventTimerRef = useRef<number | null>(null)
+  const scrubTimerRef = useRef<number | null>(null)
+  const scrubOriginRef = useRef<{ x: number; y: number } | null>(null)
+  const scrubActiveRef = useRef(false)
+  const scrubLastUidRef = useRef<string | null>(null)
+  const suppressClickUntilRef = useRef(0)
 
   const rival = (viewer === 0 ? 1 : 0) as PlayerId
   const me = state.players[viewer]
@@ -404,11 +417,6 @@ export function GameScreen({
         .map((uid) => me.hand.find((c) => c.uid === uid))
         .filter((c): c is NonNullable<typeof c> => Boolean(c)),
     [me.hand, selectedHandUids],
-  )
-
-  const previewHandCard = useMemo(
-    () => (previewHandUid ? me.hand.find((c) => c.uid === previewHandUid) ?? null : null),
-    [me.hand, previewHandUid],
   )
 
   const placementStats = useMemo(() => {
@@ -546,8 +554,110 @@ export function GameScreen({
     setSelectedHandUids((current) =>
       current.filter((uid) => handUids.has(uid)).slice(0, slots),
     )
-    setPreviewHandUid((current) => (current && handUids.has(current) ? current : null))
   }, [state, viewer])
+
+  // Mobile Touch-Scrub Hover: hold ~240ms on any card, then glide across cards to preview them live!
+  useEffect(() => {
+    const readScrubCard = (el: Element | null, touchY: number) => {
+      const node = el?.closest<HTMLElement>('[data-scrub-card]')
+      if (!node) return null
+      const defId = node.dataset.scrubCard as CardId | undefined
+      const uid = node.dataset.scrubUid
+      if (!defId || !uid) return null
+      const magoBonus = Number(node.dataset.scrubMago ?? '0') || 0
+      const dualRaw = node.dataset.scrubDual
+      const dualMode: DualMode | null =
+        dualRaw === 'attack' || dualRaw === 'defense' ? dualRaw : null
+      const blocked = node.dataset.scrubBlocked === '1'
+      const placeTop = touchY > window.innerHeight * 0.44
+      return { uid, defId, magoBonus, dualMode, blocked, placeTop }
+    }
+
+    const cancelPendingTimer = () => {
+      if (scrubTimerRef.current !== null) {
+        window.clearTimeout(scrubTimerRef.current)
+        scrubTimerRef.current = null
+      }
+      scrubOriginRef.current = null
+    }
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) {
+        cancelPendingTimer()
+        return
+      }
+      const touch = e.touches[0]
+      const initial = readScrubCard(e.target as Element | null, touch.clientY)
+      if (!initial) return
+      cancelPendingTimer()
+      scrubOriginRef.current = { x: touch.clientX, y: touch.clientY }
+      scrubTimerRef.current = window.setTimeout(() => {
+        scrubTimerRef.current = null
+        scrubActiveRef.current = true
+        scrubLastUidRef.current = initial.uid
+        playHover()
+        if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+          try {
+            navigator.vibrate(12)
+          } catch {
+            // Ignore vibration permission errors
+          }
+        }
+        setTouchScrub(initial)
+      }, 240)
+    }
+
+    const onTouchMove = (e: TouchEvent) => {
+      const touch = e.touches[0]
+      if (!touch) return
+
+      if (scrubActiveRef.current) {
+        // Prevent scrolling while actively scrubbing cards!
+        e.preventDefault()
+        const hit = readScrubCard(
+          document.elementFromPoint(touch.clientX, touch.clientY),
+          touch.clientY,
+        )
+        if (hit && hit.uid !== scrubLastUidRef.current) {
+          scrubLastUidRef.current = hit.uid
+          playHover()
+          setTouchScrub(hit)
+        }
+        return
+      }
+
+      const origin = scrubOriginRef.current
+      if (!origin) return
+      const dx = touch.clientX - origin.x
+      const dy = touch.clientY - origin.y
+      if (dx * dx + dy * dy > 100) {
+        // User is swiping to scroll hand — cancel hold timer!
+        cancelPendingTimer()
+      }
+    }
+
+    const onTouchEnd = () => {
+      cancelPendingTimer()
+      if (scrubActiveRef.current) {
+        scrubActiveRef.current = false
+        scrubLastUidRef.current = null
+        suppressClickUntilRef.current = Date.now() + 380
+        setTouchScrub(null)
+      }
+    }
+
+    window.addEventListener('touchstart', onTouchStart, { passive: true })
+    window.addEventListener('touchmove', onTouchMove, { passive: false })
+    window.addEventListener('touchend', onTouchEnd, { passive: true })
+    window.addEventListener('touchcancel', onTouchEnd, { passive: true })
+    return () => {
+      cancelPendingTimer()
+      window.removeEventListener('touchstart', onTouchStart)
+      window.removeEventListener('touchmove', onTouchMove)
+      window.removeEventListener('touchend', onTouchEnd)
+      window.removeEventListener('touchcancel', onTouchEnd)
+    }
+  }, [])
 
   // Pause Bot while sequential spotlight is playing
   useEffect(() => {
@@ -648,10 +758,20 @@ export function GameScreen({
         playCardPlace()
         const defId = item.played.card.defId
         if (defId === 'fantasma') {
-          triggerCardEffect(item.uid, 'trigger', '👁️ ¡FANTASMA!', 'purple', 1100)
-          showToast(
-            `👁️ ${playerAction(state.players[item.player].name, 'juegas Fantasma', 'juega Fantasma')}`,
+          const waiting = newLogs.some((l) => l.text.includes('queda al acecho'))
+          triggerCardEffect(
+            item.uid,
+            'trigger',
+            waiting ? '👁️ AL ACECHO' : '👁️ ¡FANTASMA!',
             'purple',
+            1200,
+          )
+          showToast(
+            waiting
+              ? '👁️ Fantasma queda al acecho: revelará cuando el rival baje una carta'
+              : `👁️ ${playerAction(state.players[item.player].name, 'juegas Fantasma', 'juega Fantasma')}`,
+            'purple',
+            waiting ? 2200 : 1700,
           )
         } else if (item.player !== viewer) {
           triggerCardEffect(item.uid, 'trigger', '¡BAJADA!', 'gold', 850)
@@ -1239,6 +1359,7 @@ export function GameScreen({
 
   const toggleHandCard = useCallback(
     (uid: string) => {
+      if (Date.now() < suppressClickUntilRef.current) return
       if (!canPlayFromHand) {
         const card = me.hand.find((c) => c.uid === uid)
         if (card) {
@@ -1249,14 +1370,11 @@ export function GameScreen({
       }
       if (selectedHandUids.includes(uid)) {
         playClick()
-        const next = selectedHandUids.filter((id) => id !== uid)
-        setSelectedHandUids(next)
-        setPreviewHandUid((curr) => (curr === uid ? (next[next.length - 1] ?? null) : curr))
+        setSelectedHandUids(selectedHandUids.filter((id) => id !== uid))
         return
       }
       if (selectedHandUids.length >= remainingSlots) {
         playClick()
-        setPreviewHandUid(uid)
         showToast(
           `Máximo ${state.maxCardsPerAssault} cartas por asalto (${me.table.length} en mesa + ${selectedHandUids.length} marcadas)`,
           'gold',
@@ -1266,7 +1384,6 @@ export function GameScreen({
       }
       playScoreTick(selectedHandUids.length, 'special')
       setSelectedHandUids([...selectedHandUids, uid])
-      setPreviewHandUid(uid)
     },
     [
       canPlayFromHand,
@@ -1283,7 +1400,6 @@ export function GameScreen({
     if (selectedHandUids.length === 0 || !canPlayFromHand) return
     onAction({ type: 'PLAY_CARDS', player: viewer, uids: selectedHandUids })
     setSelectedHandUids([])
-    setPreviewHandUid(null)
   }, [selectedHandUids, canPlayFromHand, onAction, viewer])
 
   if (privacyFor !== null) {
@@ -1376,7 +1492,8 @@ export function GameScreen({
         fanAngle={fanAngle}
         fanY={fanY}
         hoverOrigin="bottom"
-        onLongPress={() => setInspectedCard(card.defId)}
+        scrubUid={card.uid}
+        touchScrubActive={touchScrub?.uid === card.uid}
         onClick={() => toggleHandCard(card.uid)}
       />
     )
@@ -1619,8 +1736,12 @@ export function GameScreen({
                   defId={card.defId}
                   compact
                   hoverOrigin="top"
-                  onLongPress={() => setInspectedCard(card.defId)}
-                  onClick={() => setInspectedCard(card.defId)}
+                  scrubUid={card.uid}
+                  touchScrubActive={touchScrub?.uid === card.uid}
+                  onClick={() => {
+                    if (Date.now() < suppressClickUntilRef.current) return
+                    setInspectedCard(card.defId)
+                  }}
                 />
               ))}
             </div>
@@ -1655,19 +1776,21 @@ export function GameScreen({
                       selected={isTarget}
                       showTargetArrow={isTarget}
                       hoverOrigin="top"
-                      onLongPress={
-                        isVisible ? () => setInspectedCard(played.card.defId) : undefined
-                      }
+                      scrubUid={isVisible ? played.card.uid : undefined}
+                      touchScrubActive={touchScrub?.uid === played.card.uid}
                       onClick={
                         isTarget
-                          ? () =>
+                          ? () => {
+                              if (Date.now() < suppressClickUntilRef.current) return
                               onAction({
                                 type: 'CHOOSE_TARGET',
                                 player: viewer,
                                 uid: played.card.uid,
                               })
+                            }
                           : isVisible
                             ? () => {
+                                if (Date.now() < suppressClickUntilRef.current) return
                                 playClick()
                                 setInspectedCard(played.card.defId)
                               }
@@ -1821,16 +1944,20 @@ export function GameScreen({
                       selected={isTarget}
                       showTargetArrow={isTarget}
                       hoverOrigin="center"
-                      onLongPress={() => setInspectedCard(played.card.defId)}
+                      scrubUid={played.card.uid}
+                      touchScrubActive={touchScrub?.uid === played.card.uid}
                       onClick={
                         isTarget
-                          ? () =>
+                          ? () => {
+                              if (Date.now() < suppressClickUntilRef.current) return
                               onAction({
                                 type: 'CHOOSE_TARGET',
                                 player: viewer,
                                 uid: played.card.uid,
                               })
+                            }
                           : () => {
+                              if (Date.now() < suppressClickUntilRef.current) return
                               playClick()
                               setInspectedCard(played.card.defId)
                             }
@@ -1902,7 +2029,6 @@ export function GameScreen({
                   onClick={() => {
                     playClick()
                     setSelectedHandUids([])
-                    setPreviewHandUid(null)
                   }}
                   className="comic-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#d5e0d9] font-display text-xs font-extrabold text-[#0d0b0e]"
                   title="Desmarcar todas"
@@ -1930,7 +2056,6 @@ export function GameScreen({
                     className="comic-btn rounded-xl bg-[#ff8c3a] px-3 py-1.5 font-display text-xs font-extrabold text-[#0d0b0e] sm:px-4 sm:text-sm"
                     onClick={() => {
                       setSelectedHandUids([])
-                      setPreviewHandUid(null)
                       onAction({ type: 'STAND', player: viewer })
                     }}
                   >
@@ -2092,43 +2217,50 @@ export function GameScreen({
         </aside>
       </div>
 
-      {/* Non-blocking Mobile Preview of last-tapped hand card (lets you keep marking more cards!) */}
+      {/* Mobile Live Touch-Scrub Hover Preview (hold & slide finger across cards!) */}
       <AnimatePresence>
-        {previewHandCard && !inspectedCard && !activeEvent && (
+        {touchScrub && !inspectedCard && (
           <motion.div
-            key={previewHandCard.uid}
-            initial={{ opacity: 0, scale: 0.9, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.92, y: 6 }}
-            transition={{ type: 'spring', stiffness: 460, damping: 26 }}
-            className="pointer-events-none fixed inset-x-0 top-12 z-40 flex justify-center px-3 sm:hidden"
+            key={touchScrub.uid}
+            initial={{ opacity: 0, scale: 0.88 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.9 }}
+            transition={{ duration: 0.1 }}
+            className={`pointer-events-none fixed inset-x-0 z-[70] flex justify-center px-3 ${
+              touchScrub.placeTop ? 'top-10' : 'bottom-16'
+            }`}
           >
-            <div className="pointer-events-auto flex items-center gap-2.5 rounded-2xl border-[3px] border-[#0d0b0e] bg-[#1e1924]/95 p-2 shadow-[0_14px_32px_rgba(0,0,0,0.75)] backdrop-blur-sm">
-              <div
-                onClick={() => setInspectedCard(previewHandCard.defId)}
-                className="cursor-pointer"
-              >
-                <CardView defId={previewHandCard.defId} compact />
+            <div className="landscape-lightbox flex flex-col items-center gap-1.5 rounded-3xl border-[3px] border-[#0d0b0e] bg-[#1b1721]/95 p-2.5 shadow-[0_18px_40px_rgba(0,0,0,0.8)]">
+              <CardView
+                defId={touchScrub.defId}
+                large
+                disableHoverZoom
+                magoBonus={touchScrub.magoBonus}
+                dualMode={touchScrub.dualMode}
+                blocked={touchScrub.blocked}
+              />
+              <div className="stone-plaque w-48 rounded-xl px-3 py-1.5 text-center">
+                <p className="font-display text-xs font-extrabold text-[#0d0b0e]">
+                  {CARD_DEFS[touchScrub.defId].name}
+                </p>
+                <p className="mt-0.5 text-[11px] font-bold leading-snug text-[#26202a]">
+                  {touchScrub.dualMode
+                    ? touchScrub.dualMode === 'attack'
+                      ? `Actúa como ${CARD_DEFS[touchScrub.defId].attack} de ataque`
+                      : `Actúa como ${CARD_DEFS[touchScrub.defId].defense} de defensa`
+                    : CARD_DEFS[touchScrub.defId].blurb}
+                </p>
+                {touchScrub.magoBonus > 0 && (
+                  <p className="mt-0.5 text-[10px] font-extrabold text-[#b45309]">
+                    ✨ Potenciada +{touchScrub.magoBonus} por Mago
+                  </p>
+                )}
+                {touchScrub.blocked && (
+                  <p className="mt-0.5 text-[10px] font-extrabold text-[#dc382e]">
+                    ☠️ Ataque bloqueado por Esqueleto
+                  </p>
+                )}
               </div>
-              <div className="min-w-0 max-w-[11rem] text-left">
-                <p className="font-display text-xs font-extrabold text-[#ffe066]">
-                  {CARD_DEFS[previewHandCard.defId].name}
-                </p>
-                <p className="mt-0.5 text-[11px] font-bold leading-snug text-[#e8f0eb]">
-                  {CARD_DEFS[previewHandCard.defId].blurb}
-                </p>
-                <p className="mt-1 text-[10px] font-bold text-[#d5e0d9]/70">
-                  Toca la carta para zoom
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPreviewHandUid(null)}
-                className="comic-btn self-start rounded-lg bg-[#d5e0d9] px-2 py-0.5 font-display text-[10px] font-extrabold text-[#0d0b0e]"
-                title="Ocultar vista previa"
-              >
-                ✕
-              </button>
             </div>
           </motion.div>
         )}
@@ -2229,8 +2361,10 @@ export function GameScreen({
                       defId={card.defId}
                       selected
                       disableHoverZoom
-                      onLongPress={() => setInspectedCard(card.defId)}
+                      scrubUid={`muerte-${card.uid}`}
+                      touchScrubActive={touchScrub?.uid === `muerte-${card.uid}`}
                       onClick={() => {
+                        if (Date.now() < suppressClickUntilRef.current) return
                         setModalHoveredId(null)
                         onAction({ type: 'CHOOSE_DISCARD', player: viewer, uid: card.uid })
                       }}
