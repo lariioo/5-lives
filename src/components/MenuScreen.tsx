@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { DEFAULT_CUSTOM_RULES, DEFAULT_EXPANSIONS } from '../engine/setup.ts'
 import type { CustomRules, ExpansionFlags, GameMode } from '../engine/types.ts'
-import { useCardArt } from '../utils/cardArt.ts'
 import { playClick } from '../utils/sound.ts'
 
 interface MenuScreenProps {
@@ -82,7 +81,7 @@ export function MenuScreen({ onStart, onRules, onOpenArt }: MenuScreenProps) {
   const [mode, setMode] = useState<GameMode>('bot')
   const [expansions, setExpansions] = useState<ExpansionFlags>(DEFAULT_EXPANSIONS)
   const [custom, setCustom] = useState<CustomRules>(DEFAULT_CUSTOM_RULES)
-  const backArt = useCardArt('back')
+  const menuImgSrc = `${import.meta.env.BASE_URL}menu.png`
 
   const totalStartingHand = custom.startWithBasics
     ? 6 + custom.startingSpecials
@@ -96,17 +95,16 @@ export function MenuScreen({ onStart, onRules, onOpenArt }: MenuScreenProps) {
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-4xl flex-col justify-center px-3 py-4 sm:px-6 sm:py-8">
       <div className="dungeon-mat rounded-[1.8rem] p-4 sm:p-6">
-        {/* Hero Header inspired by back.PNG */}
-        <div className="stone-plaque flex flex-col items-center gap-4 rounded-2xl p-4 sm:flex-row sm:p-5">
-          {backArt && (
-            <div className="w-24 shrink-0 -rotate-3 overflow-hidden rounded-xl border-[3px] border-[#0d0b0e] bg-[#0d0b0e] shadow-[4px_4px_0_#0d0b0e] sm:w-28">
-              <img
-                src={backArt.src}
-                alt="5 LIVES"
-                className="aspect-[709/1004] w-full object-cover"
-              />
-            </div>
-          )}
+        {/* Hero Header with custom transparent menu.png */}
+        <div className="stone-plaque flex flex-col items-center gap-3 rounded-2xl p-4 sm:flex-row sm:gap-5 sm:p-5">
+          <div className="flex h-28 w-28 shrink-0 items-center justify-center rounded-2xl border-[3px] border-[#0d0b0e] bg-[#ff8c3a]/25 p-1.5 shadow-[4px_4px_0_#0d0b0e] sm:h-36 sm:w-36">
+            <img
+              src={menuImgSrc}
+              alt="5 LIVES"
+              draggable={false}
+              className="h-full w-full select-none object-contain"
+            />
+          </div>
           <div className="flex-1 text-center sm:text-left">
             <span className="comic-box-sm inline-block -rotate-1 rounded-lg bg-[#3f93d6] px-3 py-0.5 font-display text-xs font-extrabold tracking-widest text-white">
               JUEGO DE CARTAS

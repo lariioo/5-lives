@@ -1535,8 +1535,14 @@ export function GameScreen({
       {/* Compact Comic Top Header */}
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-1.5">
         <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
-          <span className="comic-box-sm -rotate-1 rounded-xl bg-[#3f93d6] px-2.5 py-1 font-display text-sm font-extrabold leading-none text-white sm:text-xl">
-            5 LIVES
+          <span className="comic-box-sm flex -rotate-1 items-center gap-1 rounded-xl bg-[#3f93d6] px-2 py-0.5 font-display text-sm font-extrabold leading-none text-white sm:px-2.5 sm:py-1 sm:text-xl">
+            <img
+              src={`${import.meta.env.BASE_URL}logo.png`}
+              alt=""
+              draggable={false}
+              className="pointer-events-none h-5 w-5 select-none object-contain sm:h-6 sm:w-6"
+            />
+            <span>5 LIVES</span>
           </span>
           <span className="comic-box-sm rounded-xl bg-[#d5e0d9] px-2 py-1 font-display text-[11px] font-extrabold leading-none text-[#0d0b0e] sm:text-xs">
             Asalto {state.assault}
