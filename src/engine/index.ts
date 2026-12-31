@@ -8,12 +8,19 @@ export {
   startGame,
 } from './game.ts'
 export { chooseBotAction } from './bot.ts'
-export { createGame, createScenario, DEFAULT_EXPANSIONS, otherPlayer } from './setup.ts'
+export {
+  createGame,
+  createScenario,
+  DEFAULT_CUSTOM_RULES,
+  DEFAULT_EXPANSIONS,
+  otherPlayer,
+} from './setup.ts'
 export type {
   CardDef,
   CardId,
   CardInstance,
   CombatResult,
+  CustomRules,
   DualMode,
   ExpansionFlags,
   GameAction,

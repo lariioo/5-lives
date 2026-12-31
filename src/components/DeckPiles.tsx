@@ -6,13 +6,26 @@ import { playHover } from '../utils/sound.ts'
 interface DrawDeckPileProps {
   count: number
   pulseDelta?: { id: number; text: string } | null
+  onClick?: () => void
 }
 
-export function DrawDeckPile({ count, pulseDelta = null }: DrawDeckPileProps) {
+export function DrawDeckPile({ count, pulseDelta = null, onClick }: DrawDeckPileProps) {
   const backArt = useCardArt('back')
 
   return (
-    <div className="relative flex shrink-0 flex-col items-center select-none">
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={!onClick}
+      onMouseEnter={() => {
+        if (onClick && count > 0) playHover()
+      }}
+      onContextMenu={(e) => e.preventDefault()}
+      className={`no-callout group relative flex shrink-0 flex-col items-center select-none focus:outline-none ${
+        onClick ? 'cursor-pointer' : 'cursor-default'
+      }`}
+      title={onClick ? `Ver cartas restantes del mazo (${count})` : `Mazo de robo (${count})`}
+    >
       {/* Floating draw feedback chip (e.g. +2 🃏) */}
       <AnimatePresence>
         {pulseDelta && (
@@ -34,15 +47,16 @@ export function DrawDeckPile({ count, pulseDelta = null }: DrawDeckPileProps) {
         initial={{ scale: 1.12 }}
         animate={{ scale: 1 }}
         transition={{ type: 'spring', stiffness: 480, damping: 20 }}
-        className="landscape-pile relative w-9 aspect-[709/1004] sm:w-12 lg:w-14"
-        title={`Mazo de robo (${count})`}
+        className={`landscape-pile relative w-8 aspect-[709/1004] transition-transform sm:w-12 lg:w-14 ${
+          onClick ? 'group-hover:-translate-y-1' : ''
+        }`}
       >
         {/* Layered 3D card stack edges */}
         {count >= 4 && (
-          <div className="absolute inset-0 translate-x-[4px] translate-y-[4px] rounded-lg border-2 border-[#0d0b0e] bg-[#2a232d]" />
+          <div className="absolute inset-0 translate-x-[3px] translate-y-[3px] rounded-lg border-2 border-[#0d0b0e] bg-[#2a232d]" />
         )}
         {count >= 2 && (
-          <div className="absolute inset-0 translate-x-[2px] translate-y-[2px] rounded-lg border-2 border-[#0d0b0e] bg-[#443b42]" />
+          <div className="absolute inset-0 translate-x-[1.5px] translate-y-[1.5px] rounded-lg border-2 border-[#0d0b0e] bg-[#443b42]" />
         )}
 
         {/* Top card of draw deck */}
@@ -53,7 +67,7 @@ export function DrawDeckPile({ count, pulseDelta = null }: DrawDeckPileProps) {
                 src={backArt.src}
                 alt="Mazo"
                 draggable={false}
-                className="h-full w-full object-cover"
+                className="pointer-events-none h-full w-full select-none object-cover"
               />
             ) : (
               <div className="flex h-full w-full items-center justify-center bg-[#72656a] font-display text-xs font-extrabold text-[#0d0b0e]">
@@ -67,23 +81,22 @@ export function DrawDeckPile({ count, pulseDelta = null }: DrawDeckPileProps) {
           </div>
         )}
 
-        {/* Count badge */}
-        <span className="absolute -bottom-1.5 -right-1.5 z-10 flex h-5 min-w-5 items-center justify-center rounded-md border-2 border-[#0d0b0e] bg-[#3f93d6] px-1 font-display text-[10px] font-extrabold leading-none text-white shadow-[1.5px_1.5px_0_#0d0b0e]">
+        {/* Count badge tucked cleanly inside corner */}
+        <span className="absolute -bottom-1 -right-1 z-10 flex h-4 min-w-4 items-center justify-center rounded-md border-[1.5px] border-[#0d0b0e] bg-[#3f93d6] px-1 font-display text-[9px] font-extrabold leading-none text-white shadow-[1px_1px_0_#0d0b0e] sm:h-5 sm:min-w-5 sm:text-[10px]">
           {count}
         </span>
       </motion.div>
 
-      <span className="mt-1.5 font-display text-[8.5px] font-extrabold tracking-wider text-[#d5e0d9]/85 sm:text-[10px]">
+      <span className="mt-1 font-display text-[8px] font-extrabold leading-none tracking-wider text-[#d5e0d9]/85 sm:mt-1.5 sm:text-[10px]">
         MAZO
       </span>
-    </div>
+    </button>
   )
 }
 
 interface DiscardPileProps {
   cards: CardInstance[]
   onClick: () => void
-  onHoverTop?: (card: CardInstance | null, rect?: DOMRect) => void
 }
 
 function TopDiscardArt({ defId }: { defId: CardId }) {
@@ -100,12 +113,12 @@ function TopDiscardArt({ defId }: { defId: CardId }) {
       src={art.src}
       alt={defId}
       draggable={false}
-      className="h-full w-full object-cover"
+      className="pointer-events-none h-full w-full select-none object-cover"
     />
   )
 }
 
-export function DiscardPile({ cards, onClick, onHoverTop }: DiscardPileProps) {
+export function DiscardPile({ cards, onClick }: DiscardPileProps) {
   const count = cards.length
   const topCard = count > 0 ? cards[count - 1] : null
 
@@ -116,15 +129,8 @@ export function DiscardPile({ cards, onClick, onHoverTop }: DiscardPileProps) {
       onMouseEnter={() => {
         if (count > 0) playHover()
       }}
-      onPointerEnter={(e) => {
-        if (e.pointerType === 'mouse' && topCard) {
-          onHoverTop?.(topCard, e.currentTarget.getBoundingClientRect())
-        }
-      }}
-      onPointerLeave={(e) => {
-        if (e.pointerType === 'mouse') onHoverTop?.(null)
-      }}
-      className="group relative flex shrink-0 cursor-pointer flex-col items-center select-none focus:outline-none"
+      onContextMenu={(e) => e.preventDefault()}
+      className="no-callout group relative flex shrink-0 cursor-pointer flex-col items-center select-none focus:outline-none"
       title={`Ver descarte (${count})`}
     >
       <motion.div
@@ -132,13 +138,13 @@ export function DiscardPile({ cards, onClick, onHoverTop }: DiscardPileProps) {
         initial={{ scale: 1.12 }}
         animate={{ scale: 1 }}
         transition={{ type: 'spring', stiffness: 480, damping: 20 }}
-        className="landscape-pile relative w-9 aspect-[709/1004] transition-transform group-hover:-translate-y-1 sm:w-12 lg:w-14"
+        className="landscape-pile relative w-8 aspect-[709/1004] transition-transform group-hover:-translate-y-1 sm:w-12 lg:w-14"
       >
         {count >= 3 && (
-          <div className="absolute inset-0 -translate-x-[3px] translate-y-[3px] rotate-[-4deg] rounded-lg border-2 border-[#0d0b0e] bg-[#2a232d]" />
+          <div className="absolute inset-0 -translate-x-[2px] translate-y-[2px] rotate-[-3deg] rounded-lg border-2 border-[#0d0b0e] bg-[#2a232d]" />
         )}
         {count >= 2 && (
-          <div className="absolute inset-0 translate-x-[2px] translate-y-[2px] rotate-[3deg] rounded-lg border-2 border-[#0d0b0e] bg-[#443b42]" />
+          <div className="absolute inset-0 translate-x-[1.5px] translate-y-[1.5px] rotate-[2deg] rounded-lg border-2 border-[#0d0b0e] bg-[#443b42]" />
         )}
 
         {topCard ? (
@@ -151,13 +157,13 @@ export function DiscardPile({ cards, onClick, onHoverTop }: DiscardPileProps) {
           </div>
         )}
 
-        {/* Count badge */}
-        <span className="absolute -bottom-1.5 -right-1.5 z-10 flex h-5 min-w-5 items-center justify-center rounded-md border-2 border-[#0d0b0e] bg-[#d5e0d9] px-1 font-display text-[10px] font-extrabold leading-none text-[#0d0b0e] shadow-[1.5px_1.5px_0_#0d0b0e]">
+        {/* Count badge tucked cleanly inside corner */}
+        <span className="absolute -bottom-1 -right-1 z-10 flex h-4 min-w-4 items-center justify-center rounded-md border-[1.5px] border-[#0d0b0e] bg-[#d5e0d9] px-1 font-display text-[9px] font-extrabold leading-none text-[#0d0b0e] shadow-[1px_1px_0_#0d0b0e] sm:h-5 sm:min-w-5 sm:text-[10px]">
           {count}
         </span>
       </motion.div>
 
-      <span className="mt-1.5 font-display text-[8.5px] font-extrabold tracking-wider text-[#d5e0d9]/85 sm:text-[10px]">
+      <span className="mt-1 font-display text-[8px] font-extrabold leading-none tracking-wider text-[#d5e0d9]/85 sm:mt-1.5 sm:text-[10px]">
         DESC.
       </span>
     </button>

@@ -4,6 +4,7 @@ import {
   chooseBotAction,
   createGame,
   getActingPlayer,
+  type CustomRules,
   type ExpansionFlags,
   type GameAction,
   type GameMode,
@@ -43,8 +44,13 @@ export function useGame() {
   }, [])
 
   const start = useCallback(
-    (mode: GameMode, expansions: ExpansionFlags, names: [string, string]) => {
-      const game = createGame({ mode, expansions, names, seed: Date.now() })
+    (
+      mode: GameMode,
+      expansions: ExpansionFlags,
+      names: [string, string],
+      custom?: CustomRules,
+    ) => {
+      const game = createGame({ mode, expansions, names, custom, seed: Date.now() })
       stateRef.current = game
       setState(game)
       setPrivacyFor(mode === 'local' ? game.currentPlayer : null)

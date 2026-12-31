@@ -35,7 +35,7 @@ export function RulesModal({ onClose }: RulesModalProps) {
             con 5 vidas y 8 cartas.
           </p>
           <p>
-            <strong>1. Colocación:</strong> bajáis cartas boca abajo por turnos (máximo 4) o os
+            <strong>1. Colocación:</strong> bajáis cartas boca abajo por turnos (máximo 4) u os
             plantáis. El <strong>★ Jugador Inicial</strong> empieza y decide primero cuando ambos
             tengáis efectos a la vez.
           </p>

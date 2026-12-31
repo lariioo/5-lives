@@ -99,6 +99,15 @@ export interface ExpansionFlags {
   bestOf3: boolean
 }
 
+export interface CustomRules {
+  enabled: boolean
+  startingLives: number
+  startingSpecials: number
+  startWithBasics: boolean
+  drawPerAssault: number
+  maxCardsPerAssault: number
+}
+
 export interface PendingDecision {
   type: DecisionType
   player: PlayerId
@@ -131,6 +140,7 @@ export interface GameConfig {
   mode: GameMode
   names: [string, string]
   expansions: ExpansionFlags
+  custom?: Partial<CustomRules>
   seed?: number
 }
 
@@ -139,6 +149,7 @@ export interface GameState {
   rng: number
   mode: GameMode
   expansions: ExpansionFlags
+  custom: CustomRules
   players: [PlayerState, PlayerState]
   initiative: PlayerId
   currentPlayer: PlayerId
@@ -154,6 +165,7 @@ export interface GameState {
   lastCombat: CombatResult | null
   maxCardsPerAssault: number
   drawAfterAssault: boolean
+  drawCountPerAssault: number
   maxLives: number
 }
 
@@ -182,6 +194,7 @@ export interface ScenarioOptions {
   initiative?: PlayerId
   names?: [string, string]
   expansions?: Partial<ExpansionFlags>
+  custom?: Partial<CustomRules>
   players: [ScenarioPlayer, ScenarioPlayer]
   start?: 'placement' | 'resolution'
 }

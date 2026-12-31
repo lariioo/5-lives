@@ -3,7 +3,16 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { CARD_DEFS, cardName } from '../engine/catalog.ts'
 import { cardAttack, cardDefense, rawCombatPreview } from '../engine/combat.ts'
 import { getLegalTargets } from '../engine/game.ts'
-import type { CardId, DualMode, GameAction, GameState, PlayedCard, PlayerId } from '../engine/types.ts'
+import {
+  healPlayerText,
+  ownedCard,
+  ownedCardLower,
+  ownedNounCap,
+  playerAction,
+  roundWinnerHeadline,
+  winnerHeadline,
+} from '../engine/text.ts'
+import type { CardId, GameAction, GameState, PlayedCard, PlayerId } from '../engine/types.ts'
 import {
   isSoundMuted,
   playBlock,
@@ -155,7 +164,7 @@ function logBadge(text: string): { icon: string; color: string } {
     return { icon: '⚔️', color: 'text-[#fca5a5]' }
   }
   if (text.includes('Se revelan')) return { icon: '✨', color: 'text-[#ffe066]' }
-  if (text.includes('plantado')) return { icon: '✋', color: 'text-[#fde68a]' }
+  if (text.includes('planta')) return { icon: '✋', color: 'text-[#fde68a]' }
   return { icon: '•', color: 'text-[#d5e0d9]' }
 }
 
@@ -265,25 +274,43 @@ function Lives({
   delta: { id: number; amount: number } | null
 }) {
   const totalSlots = Math.max(1, maxLives)
+  const clamped = Math.max(0, value)
+  const compactNumeric = totalSlots > 5
+
   return (
-    <div className="relative flex items-center gap-0.5 text-sm sm:gap-1 sm:text-base" aria-label={`${value} vidas`}>
-      {Array.from({ length: totalSlots }, (_, index) => {
-        const alive = index < Math.max(0, value)
-        return (
-          <motion.span
-            key={index}
-            animate={
-              alive
-                ? { scale: [1, 1.25, 1], opacity: 1 }
-                : { scale: 0.78, opacity: 0.25 }
-            }
-            transition={{ type: 'spring', stiffness: 450, damping: 18 }}
-            className="inline-block select-none"
-          >
-            {alive ? '❤️' : '🖤'}
-          </motion.span>
-        )
-      })}
+    <div
+      className="relative flex items-center gap-0.5 text-sm sm:gap-1 sm:text-base"
+      aria-label={`${clamped} de ${totalSlots} vidas`}
+    >
+      {compactNumeric ? (
+        <motion.span
+          key={`lives-num-${clamped}`}
+          initial={{ scale: 1.25 }}
+          animate={{ scale: 1 }}
+          transition={{ type: 'spring', stiffness: 450, damping: 18 }}
+          className="inline-flex items-center gap-1 rounded-lg border border-[#0d0b0e] bg-[#dc382e] px-2 py-0.5 font-display text-xs font-extrabold leading-none text-white"
+        >
+          ❤️ {clamped}/{totalSlots}
+        </motion.span>
+      ) : (
+        Array.from({ length: totalSlots }, (_, index) => {
+          const alive = index < clamped
+          return (
+            <motion.span
+              key={index}
+              animate={
+                alive
+                  ? { scale: [1, 1.25, 1], opacity: 1 }
+                  : { scale: 0.78, opacity: 0.25 }
+              }
+              transition={{ type: 'spring', stiffness: 450, damping: 18 }}
+              className="inline-block select-none"
+            >
+              {alive ? '❤️' : '🖤'}
+            </motion.span>
+          )
+        })
+      )}
       <AnimatePresence>
         {delta && (
           <motion.span
@@ -319,18 +346,12 @@ export function GameScreen({
   onExit,
 }: GameScreenProps) {
   const [discardOwner, setDiscardOwner] = useState<PlayerId | null>(null)
+  const [deckOwner, setDeckOwner] = useState<PlayerId | null>(null)
+  const [modalHoveredId, setModalHoveredId] = useState<CardId | null>(null)
   const [logOpen, setLogOpen] = useState(false)
   const [inspectedCard, setInspectedCard] = useState<CardId | null>(null)
   const [selectedHandUids, setSelectedHandUids] = useState<string[]>([])
   const [previewHandUid, setPreviewHandUid] = useState<string | null>(null)
-  const [hoveredCard, setHoveredCard] = useState<{
-    uid: string
-    defId: CardId
-    rect: { left: number; top: number; width: number; height: number }
-    magoBonus?: number
-    dualMode?: DualMode | null
-    blocked?: boolean
-  } | null>(null)
   const [muted, setMuted] = useState(() => isSoundMuted())
   const shakeControls = useAnimationControls()
   const [flashTone, setFlashTone] = useState<'damage' | 'fire' | 'heal' | 'deflect' | null>(null)
@@ -518,13 +539,8 @@ export function GameScreen({
     }, 1500)
   }, [])
 
-  const clearCardHover = useCallback((uid: string) => {
-    setHoveredCard((current) => (current?.uid === uid ? null : current))
-  }, [])
-
-  // Clear hover preview & prune hand selection whenever game state updates
+  // Prune hand selection whenever game state updates
   useEffect(() => {
-    setHoveredCard(null)
     const handUids = new Set(state.players[viewer].hand.map((c) => c.uid))
     const slots = Math.max(0, state.maxCardsPerAssault - state.players[viewer].table.length)
     setSelectedHandUids((current) =>
@@ -616,7 +632,9 @@ export function GameScreen({
       for (const [uid, entry] of nextTableMap) {
         if (!prevTableMap.has(uid)) {
           const isAranaOrMuerteLog = newLogs.some(
-            (l) => l.text.includes('Araña de') || l.text.includes('Muerte juega'),
+            (l) =>
+              (l.text.includes('Araña') && l.text.includes('juega')) ||
+              l.text.includes('Muerte juega'),
           )
           if (!wasPlacing || isAranaOrMuerteLog) {
             summonedNow.push({ uid, ...entry })
@@ -631,10 +649,17 @@ export function GameScreen({
         const defId = item.played.card.defId
         if (defId === 'fantasma') {
           triggerCardEffect(item.uid, 'trigger', '👁️ ¡FANTASMA!', 'purple', 1100)
-          showToast(`👁️ ${state.players[item.player].name} juega Fantasma`, 'purple')
+          showToast(
+            `👁️ ${playerAction(state.players[item.player].name, 'juegas Fantasma', 'juega Fantasma')}`,
+            'purple',
+          )
         } else if (item.player !== viewer) {
           triggerCardEffect(item.uid, 'trigger', '¡BAJADA!', 'gold', 850)
-          showToast(`🃏 ${state.players[item.player].name} baja 1 carta`, 'gold', 1200)
+          showToast(
+            `🃏 ${playerAction(state.players[item.player].name, 'bajas 1 carta', 'baja 1 carta')}`,
+            'gold',
+            1200,
+          )
         } else {
           triggerCardEffect(item.uid, 'trigger', '¡JUGADA!', 'gold', 600)
         }
@@ -656,7 +681,7 @@ export function GameScreen({
             id: nextId(),
             icon: '👁️',
             title: 'Fantasma revela una carta',
-            detail: `${cardName(revealed.played.card.defId)} de ${state.players[revealed.player].name} queda al descubierto.`,
+            detail: `${ownedCard(state.players[revealed.player].name, cardName(revealed.played.card.defId))} queda al descubierto.`,
             tone: 'purple',
             duration: 1250,
             cardPreviewId: revealed.played.card.defId,
@@ -717,7 +742,7 @@ export function GameScreen({
       }
 
       for (const logEntry of newLogs) {
-        if (logEntry.text.includes('Calamar de') && logEntry.text.includes('devuelve')) {
+        if (logEntry.text.includes('Calamar') && logEntry.text.includes('devuelve')) {
           const bounced =
             removedFromTable.find((r) =>
               logEntry.text.includes(cardName(r.played.card.defId)),
@@ -753,7 +778,7 @@ export function GameScreen({
             callout: '💀 ¡RESUCITADA!',
             sound: () => playSummon(),
           })
-        } else if (logEntry.text.includes('Muerte de') && logEntry.text.includes('no hace nada')) {
+        } else if (logEntry.text.includes('Muerte') && logEntry.text.includes('no hace nada')) {
           queued.push({
             id: nextId(),
             icon: '💀',
@@ -767,7 +792,7 @@ export function GameScreen({
       }
 
       for (const logEntry of newLogs) {
-        if (logEntry.text.includes('Araña de') && logEntry.text.includes('juega')) {
+        if (logEntry.text.includes('Araña') && logEntry.text.includes('juega')) {
           const summoned = summonedNow.find((s) =>
             logEntry.text.includes(cardName(s.played.card.defId)),
           )
@@ -787,7 +812,7 @@ export function GameScreen({
             callout: '🕷️ ¡DEL MAZO!',
             sound: () => playSummon(),
           })
-        } else if (logEntry.text.includes('Araña de') && logEntry.text.includes('no encuentra')) {
+        } else if (logEntry.text.includes('Araña') && logEntry.text.includes('no encuentra')) {
           queued.push({
             id: nextId(),
             icon: '🕷️',
@@ -801,8 +826,10 @@ export function GameScreen({
       }
 
       for (const logEntry of newLogs) {
-        if (logEntry.text.includes('Ladrón de') && logEntry.text.includes('roba 1 carta')) {
-          const thiefId: PlayerId = logEntry.text.includes(`Ladrón de ${state.players[0].name}`)
+        if (logEntry.text.includes('Ladrón') && logEntry.text.includes('roba 1 carta')) {
+          const thiefId: PlayerId = logEntry.text.startsWith(
+            ownedCard(state.players[0].name, 'Ladrón'),
+          )
             ? 0
             : 1
           const victimId: PlayerId = thiefId === 0 ? 1 : 0
@@ -816,12 +843,12 @@ export function GameScreen({
           const title =
             thiefId === viewer
               ? '¡Tu Ladrón roba una carta!'
-              : `¡Ladrón de ${state.players[thiefId].name} te roba!`
+              : `¡${ownedCard(state.players[thiefId].name, 'Ladrón')} te roba!`
           const detail =
             canRevealStolen && stolenCard
               ? thiefId === viewer
                 ? `Robaste ${cardName(stolenCard.defId)} de la mano rival y ya está en tu mano.`
-                : `${state.players[thiefId].name} te quitó ${cardName(stolenCard.defId)} de la mano.`
+                : `${playerAction(state.players[thiefId].name, 'te quitaste', `te quitó ${cardName(stolenCard.defId)} de la mano.`)}`
               : logEntry.text
 
           queued.push({
@@ -840,7 +867,7 @@ export function GameScreen({
             shake: thiefId !== viewer ? 'light' : undefined,
             sound: () => playSteal(),
           })
-        } else if (logEntry.text.includes('Ladrón de') && logEntry.text.includes('no encuentra')) {
+        } else if (logEntry.text.includes('Ladrón') && logEntry.text.includes('no encuentra')) {
           queued.push({
             id: nextId(),
             icon: '🦹',
@@ -860,7 +887,7 @@ export function GameScreen({
             id: nextId(),
             icon: '🧙',
             title: '¡Mago potencia +1!',
-            detail: `${cardName(entry.played.card.defId)} de ${state.players[entry.player].name} gana +1.`,
+            detail: `${ownedCard(state.players[entry.player].name, cardName(entry.played.card.defId))} gana +1.`,
             tone: 'gold',
             duration: 1300,
             cardPreviewId: entry.played.card.defId,
@@ -872,8 +899,10 @@ export function GameScreen({
         }
       }
       for (const logEntry of newLogs) {
-        if (logEntry.text.includes('Mago de') && logEntry.text.includes('no tiene cartas básicas')) {
-          const magoOwner: PlayerId = logEntry.text.includes(`Mago de ${state.players[0].name}`)
+        if (logEntry.text.includes('Mago') && logEntry.text.includes('no tiene cartas básicas')) {
+          const magoOwner: PlayerId = logEntry.text.startsWith(
+            ownedCard(state.players[0].name, 'Mago'),
+          )
             ? 0
             : 1
           const magoCard = Array.from(nextTableMap.entries()).find(
@@ -883,7 +912,11 @@ export function GameScreen({
             id: nextId(),
             icon: '⚠️',
             title: 'Mago sin efecto',
-            detail: `${state.players[magoOwner].name} no tenía ninguna carta básica propia en mesa.`,
+            detail: playerAction(
+              state.players[magoOwner].name,
+              'no tenías ninguna carta básica propia en mesa.',
+              'no tenía ninguna carta básica propia en mesa.',
+            ),
             tone: 'gold',
             duration: 1500,
             cardPreviewId: 'mago',
@@ -903,7 +936,11 @@ export function GameScreen({
             id: nextId(),
             icon: mode === 'attack' ? '⚔️' : '🛡️',
             title: `${cardName(entry.played.card.defId)} elige ${mode === 'attack' ? 'Ataque' : 'Defensa'}`,
-            detail: `${state.players[entry.player].name} la juega como ${mode === 'attack' ? 'ataque' : 'defensa'}.`,
+            detail: playerAction(
+              state.players[entry.player].name,
+              `juegas ${ownedCardLower(state.players[entry.player].name, cardName(entry.played.card.defId))} como ${mode === 'attack' ? 'ataque' : 'defensa'}.`,
+              `la juega como ${mode === 'attack' ? 'ataque' : 'defensa'}.`,
+            ),
             tone: mode,
             duration: 1000,
             cardPreviewId: entry.played.card.defId,
@@ -922,7 +959,7 @@ export function GameScreen({
             id: nextId(),
             icon: '☠️',
             title: '¡Esqueleto bloquea un ataque!',
-            detail: `${cardName(entry.played.card.defId)} de ${state.players[entry.player].name} queda anulada en ataque.`,
+            detail: `${ownedCard(state.players[entry.player].name, cardName(entry.played.card.defId))} queda anulada en ataque.`,
             tone: 'block',
             duration: 1350,
             cardPreviewId: entry.played.card.defId,
@@ -935,7 +972,7 @@ export function GameScreen({
         }
       }
       for (const logEntry of newLogs) {
-        if (logEntry.text.includes('Esqueleto de') && logEntry.text.includes('no tiene ataques')) {
+        if (logEntry.text.includes('Esqueleto') && logEntry.text.includes('no tiene ataques')) {
           queued.push({
             id: nextId(),
             icon: '☠️',
@@ -951,7 +988,11 @@ export function GameScreen({
       for (const pid of [0, 1] as PlayerId[]) {
         if (!prev.players[pid].stood && state.players[pid].stood && state.phase === 'placement') {
           playClick()
-          showToast(`✋ ${state.players[pid].name} se planta`, 'gold', 1300)
+          showToast(
+            `✋ ${playerAction(state.players[pid].name, 'te plantas', 'se planta')}`,
+            'gold',
+            1300,
+          )
         }
       }
     }
@@ -1106,8 +1147,8 @@ export function GameScreen({
               dmg0 > 0 && dmg1 > 0
                 ? `💥 ¡CHOQUE DOBLE! -${dmg0} ❤️ y -${dmg1} ❤️`
                 : dmg0 > 0
-                  ? `💥 ${state.players[0].name} recibe ${dmg0} de daño`
-                  : `💥 ${state.players[1].name} recibe ${dmg1} de daño`,
+                  ? `💥 ${playerAction(state.players[0].name, `recibes ${dmg0} de daño`, `recibe ${dmg0} de daño`)}`
+                  : `💥 ${playerAction(state.players[1].name, `recibes ${dmg1} de daño`, `recibe ${dmg1} de daño`)}`,
               'attack',
               1900,
             )
@@ -1131,7 +1172,7 @@ export function GameScreen({
             return next
           })
           popLifeDelta(step.owner, +1)
-          showToast(`🧚 Hada cura +1 vida a ${state.players[step.owner].name}`, 'heal', 1500)
+          showToast(`🧚 ${healPlayerText(state.players[step.owner].name, 1)}`, 'heal', 1500)
         }, elapsed)
         combatTimersRef.current.push(timer)
         elapsed += 480
@@ -1187,57 +1228,6 @@ export function GameScreen({
     setSoundMuted(next)
     if (!next) playClick()
   }
-
-  if (privacyFor !== null) {
-    return (
-      <div className="flex min-h-dvh items-center justify-center px-4">
-        <motion.div
-          initial={{ opacity: 0, scale: 0.9, y: 16 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          className="stone-plaque w-full max-w-md rounded-3xl p-7 text-center"
-        >
-          <span className="comic-box-sm inline-block rounded-lg bg-[#3f93d6] px-3 py-0.5 font-display text-xs font-extrabold tracking-widest text-white">
-            PAUSA DE PRIVACIDAD
-          </span>
-          <h2 className="mt-3 font-display text-3xl font-extrabold text-[#0d0b0e] sm:text-4xl">
-            Turno de {state.players[privacyFor].name}
-          </h2>
-          <p className="mt-2 text-sm font-bold text-[#2f2833]">
-            Pulsa para ver tu mano. El otro jugador no debe mirar.
-          </p>
-          <button
-            type="button"
-            className="comic-btn mt-6 w-full rounded-2xl bg-[#dc382e] px-6 py-3 font-display text-lg font-extrabold text-white"
-            onClick={() => {
-              playClick()
-              onConfirmPrivacy()
-            }}
-          >
-            Ver mi mano
-          </button>
-        </motion.div>
-      </div>
-    )
-  }
-
-  const sourceUid = state.pending?.sourceUid ?? null
-  const latestLog = state.log[state.log.length - 1]
-  const latestBadge = latestLog ? logBadge(latestLog.text) : null
-
-  const turnStatusText = (() => {
-    if (activeEvent) return `${activeEvent.icon} ${activeEvent.title}`
-    if (state.phase === 'combat') {
-      return combatRunning ? '⚔️ Resolviendo combate…' : '✅ Combate listo'
-    }
-    if (state.mode === 'bot' && acting === 1) {
-      return state.pending ? `🤖 Bot: ${phaseLabel(state)}` : '🤖 Turno del Bot…'
-    }
-    if (myTurn) {
-      if (state.pending) return phaseLabel(state)
-      return `🟢 Tu turno (${me.table.length}/${state.maxCardsPerAssault})`
-    }
-    return '⏳ Esperando al rival…'
-  })()
 
   const canStandNow =
     myTurn &&
@@ -1295,6 +1285,107 @@ export function GameScreen({
     setSelectedHandUids([])
     setPreviewHandUid(null)
   }, [selectedHandUids, canPlayFromHand, onAction, viewer])
+
+  if (privacyFor !== null) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center px-4">
+        <motion.div
+          initial={{ opacity: 0, scale: 0.9, y: 16 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          className="stone-plaque w-full max-w-md rounded-3xl p-7 text-center"
+        >
+          <span className="comic-box-sm inline-block rounded-lg bg-[#3f93d6] px-3 py-0.5 font-display text-xs font-extrabold tracking-widest text-white">
+            PAUSA DE PRIVACIDAD
+          </span>
+          <h2 className="mt-3 font-display text-3xl font-extrabold text-[#0d0b0e] sm:text-4xl">
+            Turno de {state.players[privacyFor].name}
+          </h2>
+          <p className="mt-2 text-sm font-bold text-[#2f2833]">
+            Pulsa para ver tu mano. El otro jugador no debe mirar.
+          </p>
+          <button
+            type="button"
+            className="comic-btn mt-6 w-full rounded-2xl bg-[#dc382e] px-6 py-3 font-display text-lg font-extrabold text-white"
+            onClick={() => {
+              playClick()
+              onConfirmPrivacy()
+            }}
+          >
+            Ver mi mano
+          </button>
+        </motion.div>
+      </div>
+    )
+  }
+
+  const sourceUid = state.pending?.sourceUid ?? null
+
+  const turnStatusText = (() => {
+    if (activeEvent) return `${activeEvent.icon} ${activeEvent.title}`
+    if (state.phase === 'combat') {
+      return combatRunning ? '⚔️ Resolviendo combate…' : '✅ Combate listo'
+    }
+    if (state.mode === 'bot' && acting === 1) {
+      return state.pending ? `🤖 Bot: ${phaseLabel(state)}` : '🤖 Turno del Bot…'
+    }
+    if (myTurn) {
+      if (state.pending) return phaseLabel(state)
+      return `🟢 Tu turno (${me.table.length}/${state.maxCardsPerAssault})`
+    }
+    return '⏳ Esperando al rival…'
+  })()
+
+  const renderHandCard = (
+    card: (typeof me.hand)[number],
+    index: number,
+    rowLength: number,
+    useCompact: boolean,
+  ) => {
+    const selectionIndex = selectedHandUids.indexOf(card.uid)
+    const isSelected = selectionIndex >= 0
+    const mid = (rowLength - 1) / 2
+    const offset = index - mid
+    const fanAngle =
+      rowLength >= 10 || isSelected ? 0 : Math.max(-4, Math.min(4, offset * 1.1))
+    const fanY = isSelected ? -10 : rowLength >= 10 ? 0 : Math.min(5, Math.abs(offset) * 1)
+
+    const hasBasicOnTable =
+      placementStats.basicAttackCount + placementStats.basicDefenseCount > 0
+    const hasBasicInHand = me.hand.some((c) => CARD_DEFS[c.defId].basic)
+    const slotsLeftAfterMago =
+      remainingSlots - selectedHandUids.length - (isSelected ? 0 : 1)
+    const magoHandWarning =
+      card.defId === 'mago' &&
+      placing &&
+      !hasBasicOnTable &&
+      (slotsLeftAfterMago <= 0 || !hasBasicInHand)
+        ? '⚠️ Sin básica'
+        : null
+
+    return (
+      <CardView
+        key={card.uid}
+        defId={card.defId}
+        compact={useCompact}
+        selected={isSelected}
+        selectionOrder={isSelected ? selectionIndex + 1 : null}
+        dimmed={!canPlayFromHand && !isSelected}
+        warningBadge={magoHandWarning}
+        vfx={cardVfx[card.uid] ?? null}
+        callout={cardCallouts[card.uid] ?? null}
+        fanAngle={fanAngle}
+        fanY={fanY}
+        hoverOrigin="bottom"
+        onLongPress={() => setInspectedCard(card.defId)}
+        onClick={() => toggleHandCard(card.uid)}
+      />
+    )
+  }
+
+  const useTwoTierHand = me.hand.length >= 11
+  const handSplit = Math.ceil(me.hand.length / 2)
+  const topHandRow = useTwoTierHand ? me.hand.slice(0, handSplit) : me.hand
+  const bottomHandRow = useTwoTierHand ? me.hand.slice(handSplit) : []
 
   return (
     <motion.div
@@ -1510,7 +1601,7 @@ export function GameScreen({
           {/* Main Arena (Rival Mat + Center Strip + My Mat; side-by-side in landscape mobile!) */}
           <main className="landscape-arena-grid flex min-h-0 flex-1 flex-col gap-1.5 sm:gap-2">
         {/* Rival Dungeon Mat */}
-        <section className="dungeon-mat landscape-mat landscape-order-1 flex min-h-0 flex-1 flex-col justify-between rounded-2xl p-2 sm:rounded-3xl sm:p-2.5">
+        <section className="dungeon-mat landscape-mat landscape-order-1 flex min-h-0 flex-1 flex-col justify-between rounded-2xl p-1.5 hover:z-40 sm:rounded-3xl sm:p-2.5">
           <PlayerBar
             name={foe.name}
             lives={displayedLives(rival)}
@@ -1527,19 +1618,24 @@ export function GameScreen({
                   key={card.uid}
                   defId={card.defId}
                   compact
-                  onHoverChange={(over, rect) =>
-                    over && rect
-                      ? setHoveredCard({ uid: card.uid, defId: card.defId, rect })
-                      : clearCardHover(card.uid)
-                  }
+                  hoverOrigin="top"
+                  onLongPress={() => setInspectedCard(card.defId)}
                   onClick={() => setInspectedCard(card.defId)}
                 />
               ))}
             </div>
           )}
-          <div className="landscape-table-row mt-1 grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1.5 py-0.5 sm:gap-3">
-            <DrawDeckPile count={foe.deck.length} pulseDelta={deckPulses[rival]} />
-            <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2.5">
+          <div className="landscape-table-row mt-1 grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1 py-0.5 sm:gap-3">
+            <DrawDeckPile
+              count={foe.deck.length}
+              pulseDelta={deckPulses[rival]}
+              onClick={() => {
+                playClick()
+                setModalHoveredId(null)
+                setDeckOwner(rival)
+              }}
+            />
+            <div className="flex flex-wrap items-center justify-center gap-1 sm:gap-2.5">
               <AnimatePresence mode="popLayout">
                 {foe.table.map((played) => {
                   const isTarget = myTurn && legal.includes(played.card.uid)
@@ -1557,17 +1653,10 @@ export function GameScreen({
                       callout={cardCallouts[played.card.uid] ?? null}
                       sourceActive={sourceUid === played.card.uid}
                       selected={isTarget}
-                      onHoverChange={(over, rect) =>
-                        over && isVisible && rect
-                          ? setHoveredCard({
-                              uid: played.card.uid,
-                              defId: played.card.defId,
-                              rect,
-                              magoBonus: played.magoBonus,
-                              dualMode: played.dualMode,
-                              blocked: played.blocked,
-                            })
-                          : clearCardHover(played.card.uid)
+                      showTargetArrow={isTarget}
+                      hoverOrigin="top"
+                      onLongPress={
+                        isVisible ? () => setInspectedCard(played.card.defId) : undefined
                       }
                       onClick={
                         isTarget
@@ -1598,13 +1687,9 @@ export function GameScreen({
               cards={foe.discard}
               onClick={() => {
                 playClick()
+                setModalHoveredId(null)
                 setDiscardOwner(rival)
               }}
-              onHoverTop={(top, rect) =>
-                top && rect
-                  ? setHoveredCard({ uid: `disc-${top.uid}`, defId: top.defId, rect })
-                  : setHoveredCard((curr) => (curr?.uid.startsWith('disc-') ? null : curr))
-              }
             />
           </div>
         </section>
@@ -1644,11 +1729,11 @@ export function GameScreen({
             </div>
           </motion.div>
         ) : (
-          /* Live Placement ATK/DEF Counter Bar */
-          <div className="comic-box-sm landscape-span-2 landscape-order-3 flex shrink-0 flex-wrap items-center justify-between gap-1.5 rounded-2xl bg-[#26202a] px-2.5 py-1.5">
-            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-              <span className="font-display text-[11px] font-extrabold tracking-wide text-[#d5e0d9] sm:text-xs">
-                TU MESA ({me.table.length}
+          /* Live Placement ATK/DEF Counter Bar (single-row scrollable pills so it never bloats height!) */
+          <div className="comic-box-sm landscape-span-2 landscape-order-3 flex shrink-0 items-center justify-between gap-2 rounded-2xl bg-[#26202a] px-2.5 py-1">
+            <div className="flex shrink-0 items-center gap-1.5">
+              <span className="font-display text-[10px] font-extrabold tracking-wide text-[#d5e0d9] sm:text-xs">
+                MESA ({me.table.length}
                 {selectedHandUids.length > 0 ? `+${selectedHandUids.length}` : ''}/
                 {state.maxCardsPerAssault})
               </span>
@@ -1657,7 +1742,7 @@ export function GameScreen({
                 initial={{ scale: 1.25 }}
                 animate={{ scale: 1 }}
                 transition={{ type: 'spring', stiffness: 480, damping: 18 }}
-                className="inline-flex items-center gap-1 rounded-xl border-2 border-[#0d0b0e] bg-[#dc382e] px-2.5 py-0.5 font-display text-sm font-extrabold text-white shadow-[2px_2px_0_#0d0b0e]"
+                className="inline-flex items-center gap-1 rounded-lg border-2 border-[#0d0b0e] bg-[#dc382e] px-2 py-0.5 font-display text-xs font-extrabold text-white shadow-[2px_2px_0_#0d0b0e] sm:text-sm"
               >
                 ⚔️ {formatStatRange(placementStats.minAtk, placementStats.maxAtk)}
               </motion.span>
@@ -1666,33 +1751,35 @@ export function GameScreen({
                 initial={{ scale: 1.25 }}
                 animate={{ scale: 1 }}
                 transition={{ type: 'spring', stiffness: 480, damping: 18 }}
-                className="inline-flex items-center gap-1 rounded-xl border-2 border-[#0d0b0e] bg-[#2b7fd4] px-2.5 py-0.5 font-display text-sm font-extrabold text-white shadow-[2px_2px_0_#0d0b0e]"
+                className="inline-flex items-center gap-1 rounded-lg border-2 border-[#0d0b0e] bg-[#2b7fd4] px-2 py-0.5 font-display text-xs font-extrabold text-white shadow-[2px_2px_0_#0d0b0e] sm:text-sm"
               >
                 🛡️ {formatStatRange(placementStats.minDef, placementStats.maxDef)}
               </motion.span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1 text-[10px] font-extrabold sm:text-[11px]">
+            <div className="no-scrollbar flex min-w-0 items-center gap-1 overflow-x-auto text-[10px] font-extrabold sm:text-[11px]">
+              {placementStats.magoWarning && (
+                <span className="shrink-0 rounded-lg border-2 border-[#0d0b0e] bg-[#ff8c3a] px-2 py-0.5 text-[#0d0b0e]">
+                  ⚠️ Mago sin básica
+                </span>
+              )}
               {placementStats.dualPool > 0 && (
-                <span className="rounded-lg border-2 border-[#0d0b0e] bg-[#8345bd] px-2 py-0.5 text-white">
-                  ⚡ +{placementStats.dualPool} a elegir
+                <span className="shrink-0 rounded-lg border-2 border-[#0d0b0e] bg-[#8345bd] px-2 py-0.5 text-white">
+                  ⚡ +{placementStats.dualPool}
                 </span>
               )}
               {placementStats.magoCount > 0 && placementStats.magoHasTarget && (
-                <span className="rounded-lg border-2 border-[#0d0b0e] bg-[#ff8c3a] px-2 py-0.5 text-[#0d0b0e]">
-                  🧙 +{placementStats.magoCount}{' '}
-                  {placementStats.basicAttackCount > 0 && placementStats.basicDefenseCount > 0
-                    ? 'a elegir'
-                    : 'incluido'}
+                <span className="shrink-0 rounded-lg border-2 border-[#0d0b0e] bg-[#ff8c3a] px-2 py-0.5 text-[#0d0b0e]">
+                  🧙 +{placementStats.magoCount}
                 </span>
               )}
               {placementStats.gusanoCount > 0 && (
-                <span className="rounded-lg border-2 border-[#0d0b0e] bg-[#dc382e] px-2 py-0.5 text-white">
+                <span className="shrink-0 rounded-lg border-2 border-[#0d0b0e] bg-[#dc382e] px-2 py-0.5 text-white">
                   🪱 -{placementStats.gusanoCount} 🛡️
                 </span>
               )}
               {placementStats.hadaCount > 0 && (
-                <span className="rounded-lg border-2 border-[#0d0b0e] bg-[#64c845] px-2 py-0.5 text-[#0d0b0e]">
+                <span className="shrink-0 rounded-lg border-2 border-[#0d0b0e] bg-[#64c845] px-2 py-0.5 text-[#0d0b0e]">
                   🧚 +{placementStats.hadaCount} ❤️
                 </span>
               )}
@@ -1700,28 +1787,19 @@ export function GameScreen({
           </div>
         )}
 
-        {/* Proactive Mago without basic warning */}
-        <AnimatePresence>
-          {placing && placementStats.magoWarning && (
-            <motion.div
-              initial={{ opacity: 0, y: -6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              className="comic-box-sm landscape-span-2 landscape-order-4 rounded-xl bg-[#ff8c3a] px-3 py-1.5 text-center text-xs font-extrabold text-[#0d0b0e]"
-            >
-              ⚠️ Tienes un <strong>Mago</strong> sin carta básica propia en mesa.{' '}
-              {placementStats.magoCanFixFromHand
-                ? 'Baja una carta básica antes de plantarte o no potenciará nada.'
-                : 'No tendrá efecto sin básica.'}
-            </motion.div>
-          )}
-        </AnimatePresence>
-
         {/* Your Dungeon Mat */}
-        <section className="dungeon-mat landscape-mat landscape-order-2 flex min-h-0 flex-1 flex-col justify-between rounded-2xl p-2 sm:rounded-3xl sm:p-2.5">
-          <div className="landscape-table-row grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1.5 py-0.5 sm:gap-3">
-            <DrawDeckPile count={me.deck.length} pulseDelta={deckPulses[viewer]} />
-            <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2.5">
+        <section className="dungeon-mat landscape-mat landscape-order-2 flex min-h-0 flex-1 flex-col justify-between rounded-2xl p-1.5 hover:z-40 sm:rounded-3xl sm:p-2.5">
+          <div className="landscape-table-row grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1 py-0.5 sm:gap-3">
+            <DrawDeckPile
+              count={me.deck.length}
+              pulseDelta={deckPulses[viewer]}
+              onClick={() => {
+                playClick()
+                setModalHoveredId(null)
+                setDeckOwner(viewer)
+              }}
+            />
+            <div className="flex flex-wrap items-center justify-center gap-1 sm:gap-2.5">
               <AnimatePresence mode="popLayout">
                 {me.table.map((played) => {
                   const isMagoWithoutBasic =
@@ -1741,18 +1819,9 @@ export function GameScreen({
                       callout={cardCallouts[played.card.uid] ?? null}
                       sourceActive={sourceUid === played.card.uid}
                       selected={isTarget}
-                      onHoverChange={(over, rect) =>
-                        over && rect
-                          ? setHoveredCard({
-                              uid: played.card.uid,
-                              defId: played.card.defId,
-                              rect,
-                              magoBonus: played.magoBonus,
-                              dualMode: played.dualMode,
-                              blocked: played.blocked,
-                            })
-                          : clearCardHover(played.card.uid)
-                      }
+                      showTargetArrow={isTarget}
+                      hoverOrigin="center"
+                      onLongPress={() => setInspectedCard(played.card.defId)}
                       onClick={
                         isTarget
                           ? () =>
@@ -1780,13 +1849,9 @@ export function GameScreen({
               cards={me.discard}
               onClick={() => {
                 playClick()
+                setModalHoveredId(null)
                 setDiscardOwner(viewer)
               }}
-              onHoverTop={(top, rect) =>
-                top && rect
-                  ? setHoveredCard({ uid: `disc-${top.uid}`, defId: top.defId, rect })
-                  : setHoveredCard((curr) => (curr?.uid.startsWith('disc-') ? null : curr))
-              }
             />
           </div>
           <PlayerBar
@@ -1800,24 +1865,7 @@ export function GameScreen({
           />
         </section>
 
-        {/* Compact Tappable Latest Action Ticker (mobile/tablet only; desktop has sidebar!) */}
-        {latestLog && latestBadge && (
-          <button
-            type="button"
-            onClick={() => {
-              playClick()
-              setLogOpen(true)
-            }}
-            className="landscape-hide flex shrink-0 items-center justify-between gap-2 rounded-xl border-2 border-[#0d0b0e] bg-[#1e1924]/90 px-2.5 py-1 text-left text-[11px] font-bold hover:bg-[#2a2332] lg:hidden"
-          >
-            <span className={`truncate ${latestBadge.color}`}>
-              {latestBadge.icon} {latestLog.text}
-            </span>
-            <span className="shrink-0 font-display text-[10px] font-extrabold text-[#d5e0d9]/75">
-              Ver ▾
-            </span>
-          </button>
-        )}
+        {/* Compact Tappable Latest Action Ticker removed on short mobile screens — use 📜 button in header to save vertical height! */}
           </main>
 
           {/* Zero-Scroll Bottom Action Controls + Hand Dock */}
@@ -1945,62 +1993,53 @@ export function GameScreen({
           </div>
         )}
 
-        {/* Thumb-Friendly Scrollable / Fanned Hand (touch-pan-x prevents page scroll!) */}
-        <div className="landscape-hand-scroll no-scrollbar w-full touch-pan-x overflow-x-auto px-2 pb-1 pt-5 sm:pt-6">
-          <div
-            className={`mx-auto flex w-max items-end ${
-              me.hand.length >= 9
-                ? 'gap-1.5 sm:gap-0 sm:-space-x-3 md:-space-x-2'
-                : me.hand.length >= 7
-                  ? 'gap-1.5 sm:gap-1'
-                  : 'gap-2 sm:gap-2.5'
-            }`}
-          >
+        {/* Mobile & Landscape Phone Hand: smooth horizontal scroll (100% reachable even with 22 cards in All In!) */}
+        <div className="hand-mobile-scroll landscape-hand-scroll no-scrollbar w-full touch-pan-x overflow-x-auto px-4 pb-2.5 pt-7">
+          <div className="mx-auto flex w-max items-end gap-2">
             <AnimatePresence mode="popLayout">
-              {me.hand.map((card, index) => {
-                const selectionIndex = selectedHandUids.indexOf(card.uid)
-                const isSelected = selectionIndex >= 0
-                const mid = (me.hand.length - 1) / 2
-                const offset = index - mid
-                const fanAngle = isSelected ? 0 : Math.max(-5, Math.min(5, offset * 1.3))
-                const fanY = isSelected ? -16 : Math.min(6, Math.abs(offset) * 1.2)
-
-                const hasBasicOnTable =
-                  placementStats.basicAttackCount + placementStats.basicDefenseCount > 0
-                const hasBasicInHand = me.hand.some((c) => CARD_DEFS[c.defId].basic)
-                const slotsLeftAfterMago =
-                  remainingSlots - selectedHandUids.length - (isSelected ? 0 : 1)
-                const magoHandWarning =
-                  card.defId === 'mago' &&
-                  placing &&
-                  !hasBasicOnTable &&
-                  (slotsLeftAfterMago <= 0 || !hasBasicInHand)
-                    ? '⚠️ Sin básica'
-                    : null
-
-                return (
-                  <CardView
-                    key={card.uid}
-                    defId={card.defId}
-                    selected={isSelected}
-                    selectionOrder={isSelected ? selectionIndex + 1 : null}
-                    dimmed={!canPlayFromHand && !isSelected}
-                    warningBadge={magoHandWarning}
-                    vfx={cardVfx[card.uid] ?? null}
-                    callout={cardCallouts[card.uid] ?? null}
-                    fanAngle={fanAngle}
-                    fanY={fanY}
-                    onHoverChange={(over, rect) =>
-                      over && rect
-                        ? setHoveredCard({ uid: card.uid, defId: card.defId, rect })
-                        : clearCardHover(card.uid)
-                    }
-                    onClick={() => toggleHandCard(card.uid)}
-                  />
-                )
-              })}
+              {me.hand.map((card, index) =>
+                renderHandCard(card, index, me.hand.length, false),
+              )}
             </AnimatePresence>
           </div>
+        </div>
+
+        {/* Tablet & Desktop Hand: overflow-visible so hovered card grows freely; auto 2-tier rack for big hands (All In!) */}
+        <div className="hand-desktop-rack w-full flex-col items-center overflow-visible px-2 pb-1.5 pt-4">
+          {useTwoTierHand ? (
+            <>
+              <div className="relative z-10 flex items-end justify-center -space-x-6 hover:z-30 md:-space-x-5 lg:-space-x-4 xl:-space-x-2">
+                <AnimatePresence mode="popLayout">
+                  {topHandRow.map((card, index) =>
+                    renderHandCard(card, index, topHandRow.length, true),
+                  )}
+                </AnimatePresence>
+              </div>
+              <div className="relative z-20 -mt-6 flex items-end justify-center -space-x-6 hover:z-30 md:-mt-7 md:-space-x-5 lg:-space-x-4 xl:-space-x-2">
+                <AnimatePresence mode="popLayout">
+                  {bottomHandRow.map((card, index) =>
+                    renderHandCard(card, index, bottomHandRow.length, true),
+                  )}
+                </AnimatePresence>
+              </div>
+            </>
+          ) : (
+            <div
+              className={`flex items-end justify-center ${
+                me.hand.length >= 9
+                  ? '-space-x-10 md:-space-x-8 lg:-space-x-6 xl:-space-x-3'
+                  : me.hand.length >= 7
+                    ? '-space-x-5 md:-space-x-3 lg:-space-x-2 xl:gap-1.5 xl:space-x-0'
+                    : 'gap-2.5'
+              }`}
+            >
+              <AnimatePresence mode="popLayout">
+                {me.hand.map((card, index) =>
+                  renderHandCard(card, index, me.hand.length, false),
+                )}
+              </AnimatePresence>
+            </div>
+          )}
         </div>
           </footer>
         </div>
@@ -2055,7 +2094,7 @@ export function GameScreen({
 
       {/* Non-blocking Mobile Preview of last-tapped hand card (lets you keep marking more cards!) */}
       <AnimatePresence>
-        {previewHandCard && !hoveredCard && !inspectedCard && !activeEvent && (
+        {previewHandCard && !inspectedCard && !activeEvent && (
           <motion.div
             key={previewHandCard.uid}
             initial={{ opacity: 0, scale: 0.9, y: 10 }}
@@ -2157,109 +2196,69 @@ export function GameScreen({
           )}
       </AnimatePresence>
 
-      {/* Floating Muerte Discard Picker (never overflows 100dvh!) */}
+      {/* Spacious Muerte Discard Picker Modal (shows all discard cards clearly, no hover scroll jump!) */}
       <AnimatePresence>
         {state.pending?.type === 'muerte' && myTurn && (
-          <motion.div
-            initial={{ opacity: 0, scale: 0.94, y: 12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.94 }}
-            className="fixed inset-x-3 top-1/2 z-40 mx-auto max-w-lg -translate-y-1/2"
-          >
-            <div className="stone-plaque rounded-3xl p-4 shadow-[0_20px_50px_rgba(0,0,0,0.75)]">
-              <p className="font-display text-sm font-extrabold text-[#8345bd] sm:text-base">
-                💀 Muerte: elige una carta de tu descarte para jugarla
-              </p>
-              <div className="no-scrollbar mt-3 flex gap-2.5 overflow-x-auto pb-1 pt-2">
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-xs sm:p-5">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.94, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.94 }}
+              className="stone-plaque flex max-h-[88dvh] w-full max-w-4xl flex-col rounded-3xl p-4 sm:p-5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-display text-base font-extrabold text-[#8345bd] sm:text-xl">
+                  💀 Muerte: elige una carta de tu descarte ({me.discard.length})
+                </p>
+                <span className="rounded-xl border-2 border-[#0d0b0e] bg-[#26202a] px-3 py-1 font-display text-xs font-extrabold text-[#ffe066]">
+                  {modalHoveredId
+                    ? `${CARD_DEFS[modalHoveredId].name} · ${CARD_DEFS[modalHoveredId].blurb}`
+                    : 'Toca la carta que quieres jugar al instante'}
+                </span>
+              </div>
+              <div className="mt-3 flex flex-wrap justify-center gap-3 overflow-y-auto px-3 py-4">
                 {me.discard.map((card) => (
-                  <CardView
+                  <div
                     key={card.uid}
-                    defId={card.defId}
-                    compact
-                    selected
-                    onHoverChange={(over, rect) =>
-                      over && rect
-                        ? setHoveredCard({ uid: card.uid, defId: card.defId, rect })
-                        : clearCardHover(card.uid)
+                    onMouseEnter={() => setModalHoveredId(card.defId)}
+                    onMouseLeave={() =>
+                      setModalHoveredId((curr) => (curr === card.defId ? null : curr))
                     }
-                    onClick={() =>
-                      onAction({ type: 'CHOOSE_DISCARD', player: viewer, uid: card.uid })
-                    }
-                  />
+                  >
+                    <CardView
+                      defId={card.defId}
+                      selected
+                      disableHoverZoom
+                      onLongPress={() => setInspectedCard(card.defId)}
+                      onClick={() => {
+                        setModalHoveredId(null)
+                        onAction({ type: 'CHOOSE_DISCARD', player: viewer, uid: card.uid })
+                      }}
+                    />
+                  </div>
                 ))}
               </div>
-            </div>
-          </motion.div>
+            </motion.div>
+          </div>
         )}
       </AnimatePresence>
 
-      {/* Balatro-style Floating Hover Card Magnifier — anchored directly over the hovered card! */}
-      <AnimatePresence>
-        {hoveredCard && !inspectedCard && (() => {
-          const vw = typeof window !== 'undefined' ? window.innerWidth : 1280
-          const vh = typeof window !== 'undefined' ? window.innerHeight : 800
-          const previewW = 224
-          const previewH = 360
-          const centerX = hoveredCard.rect.left + hoveredCard.rect.width / 2
-          const left = Math.max(12, Math.min(vw - previewW - 12, centerX - previewW / 2))
-          const isLowerHalf = hoveredCard.rect.top + hoveredCard.rect.height / 2 > vh * 0.52
-          const rawTop = isLowerHalf
-            ? hoveredCard.rect.top + hoveredCard.rect.height - previewH + 6
-            : hoveredCard.rect.top - 8
-          const top = Math.max(12, Math.min(vh - previewH - 12, rawTop))
-
-          return (
-            <motion.div
-              key={hoveredCard.uid}
-              initial={{ opacity: 0, scale: 0.72 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.8 }}
-              transition={{ type: 'spring', stiffness: 520, damping: 28 }}
-              style={{ left, top, width: previewW }}
-              className="pointer-events-none fixed z-50 hidden flex-col items-center gap-1.5 sm:flex"
-            >
-              <CardView
-                defId={hoveredCard.defId}
-                large
-                magoBonus={hoveredCard.magoBonus}
-                dualMode={hoveredCard.dualMode}
-                blocked={hoveredCard.blocked}
-              />
-              <div className="stone-plaque w-full rounded-2xl px-3 py-1.5 text-center">
-                <p className="font-display text-xs font-extrabold text-[#0d0b0e] sm:text-sm">
-                  {CARD_DEFS[hoveredCard.defId].name}
-                </p>
-                <p className="mt-0.5 text-[11px] font-bold leading-snug text-[#26202a]">
-                  {CARD_DEFS[hoveredCard.defId].blurb}
-                </p>
-                {hoveredCard.magoBonus ? (
-                  <p className="mt-0.5 text-[10px] font-extrabold text-[#b45309]">
-                    ✨ Potenciada +{hoveredCard.magoBonus} por Mago
-                  </p>
-                ) : null}
-                {hoveredCard.blocked ? (
-                  <p className="mt-0.5 text-[10px] font-extrabold text-[#dc382e]">
-                    ☠️ Ataque bloqueado por Esqueleto
-                  </p>
-                ) : null}
-              </div>
-            </motion.div>
-          )
-        })()}
-      </AnimatePresence>
-
-      {/* Card Zoom Lightbox (tap fallback on touch/mobile!) */}
+      {/* Card Zoom Lightbox (sits above modals at z-[60] and closes snappily!) */}
       <AnimatePresence>
         {inspectedCard && (
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs"
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.12 }}
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs"
             onClick={() => setInspectedCard(null)}
           >
             <motion.div
-              initial={{ opacity: 0, scale: 0.85, rotate: -3 }}
-              animate={{ opacity: 1, scale: 1, rotate: 0 }}
-              exit={{ opacity: 0, scale: 0.88 }}
-              transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.92 }}
+              transition={{ duration: 0.14 }}
               className="landscape-lightbox flex flex-col items-center gap-3"
               onClick={(e) => e.stopPropagation()}
             >
@@ -2280,7 +2279,7 @@ export function GameScreen({
                 Cerrar
               </button>
             </motion.div>
-          </div>
+          </motion.div>
         )}
       </AnimatePresence>
 
@@ -2326,7 +2325,13 @@ export function GameScreen({
           <span className="comic-box-sm inline-block rounded-lg bg-[#8345bd] px-3 py-0.5 font-display text-xs font-extrabold text-white">
             MEJOR DE 3
           </span>
-          <h2 className="mt-2 font-display text-3xl font-extrabold text-[#0d0b0e]">Fin de ronda</h2>
+          <h2 className="mt-2 font-display text-2xl font-extrabold text-[#0d0b0e] sm:text-3xl">
+            {state.roundWinner === 'draw'
+              ? '🤝 Ronda empatada'
+              : state.roundWinner === null
+                ? 'Fin de ronda'
+                : roundWinnerHeadline(state.players[state.roundWinner].name)}
+          </h2>
           <p className="mt-2 text-lg font-extrabold text-[#26202a]">
             Marcador {state.scores[0]} - {state.scores[1]}
           </p>
@@ -2353,8 +2358,8 @@ export function GameScreen({
             {state.winner === 'draw'
               ? '🤝 Empate'
               : state.winner === null
-                ? 'Fin'
-                : `🏆 Gana ${state.players[state.winner].name}`}
+                ? 'Fin de partida'
+                : winnerHeadline(state.players[state.winner].name)}
           </h2>
           <button
             type="button"
@@ -2369,38 +2374,143 @@ export function GameScreen({
         </Modal>
       )}
 
-      {/* Discard Viewer Modal */}
+      {/* Draw Deck Viewer Modal (spacious, fixed-feel, sorted so draw order isn't spoiled!) */}
+      {deckOwner !== null && (() => {
+        const canSeeDeckCards = deckOwner === viewer || vidente
+        const deckCards = [...state.players[deckOwner].deck].sort((a, b) =>
+          CARD_DEFS[a.defId].name.localeCompare(CARD_DEFS[b.defId].name, 'es'),
+        )
+        return (
+          <Modal
+            wide
+            onClose={() => {
+              setDeckOwner(null)
+              setModalHoveredId(null)
+            }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-left">
+                <h2 className="font-display text-xl font-extrabold text-[#0d0b0e] sm:text-2xl">
+                  🃏 {ownedNounCap(state.players[deckOwner].name, 'mazo de robo')} ({deckCards.length})
+                </h2>
+                {canSeeDeckCards && deckCards.length > 0 && (
+                  <p className="text-xs font-bold text-[#3b323b]">
+                    Mostradas por orden alfabético (no revela el orden real de robo).
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                className="comic-btn rounded-xl bg-[#26202a] px-3.5 py-1.5 font-display text-xs font-extrabold text-white"
+                onClick={() => {
+                  playClick()
+                  setDeckOwner(null)
+                  setModalHoveredId(null)
+                }}
+              >
+                Cerrar
+              </button>
+            </div>
+
+            {canSeeDeckCards && deckCards.length > 0 && (
+              <div className="mt-2.5 rounded-xl border-2 border-[#0d0b0e] bg-[#26202a] px-3 py-1.5 text-center font-display text-xs font-extrabold text-[#ffe066]">
+                {modalHoveredId
+                  ? `${CARD_DEFS[modalHoveredId].name} · ${CARD_DEFS[modalHoveredId].blurb}`
+                  : 'Pasa el ratón o toca una carta para ver su efecto'}
+              </div>
+            )}
+
+            <div className="mt-3 flex max-h-[65dvh] flex-wrap justify-center gap-3 overflow-y-auto px-3 py-4">
+              {!canSeeDeckCards ? (
+                <p className="py-6 text-sm font-bold text-[#3b323b]">
+                  El mazo rival está oculto. Quedan <strong>{deckCards.length}</strong>{' '}
+                  {deckCards.length === 1 ? 'carta' : 'cartas'} por robar.
+                </p>
+              ) : deckCards.length === 0 ? (
+                <p className="py-6 text-sm font-bold text-[#3b323b]">
+                  El mazo está vacío. Al robar se barajará el descarte automáticamente.
+                </p>
+              ) : (
+                deckCards.map((card) => (
+                  <div
+                    key={card.uid}
+                    onMouseEnter={() => setModalHoveredId(card.defId)}
+                    onMouseLeave={() =>
+                      setModalHoveredId((curr) => (curr === card.defId ? null : curr))
+                    }
+                  >
+                    <CardView
+                      defId={card.defId}
+                      disableHoverZoom
+                      onClick={() => {
+                        playClick()
+                        setInspectedCard(card.defId)
+                      }}
+                    />
+                  </div>
+                ))
+              )}
+            </div>
+          </Modal>
+        )
+      })()}
+
+      {/* Discard Viewer Modal (spacious, no hover scroll jump!) */}
       {discardOwner !== null && (
-        <Modal onClose={() => setDiscardOwner(null)}>
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <h2 className="font-display text-xl font-extrabold text-[#0d0b0e]">
-              🗑️ Descarte de {state.players[discardOwner].name}
+        <Modal
+          wide
+          onClose={() => {
+            setDiscardOwner(null)
+            setModalHoveredId(null)
+          }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display text-xl font-extrabold text-[#0d0b0e] sm:text-2xl">
+              🗑️ {ownedNounCap(state.players[discardOwner].name, 'descarte')} (
+              {state.players[discardOwner].discard.length})
             </h2>
             <button
               type="button"
-              className="comic-btn rounded-xl bg-[#26202a] px-3 py-1 font-display text-xs font-extrabold text-white"
+              className="comic-btn rounded-xl bg-[#26202a] px-3.5 py-1.5 font-display text-xs font-extrabold text-white"
               onClick={() => {
                 playClick()
                 setDiscardOwner(null)
+                setModalHoveredId(null)
               }}
             >
               Cerrar
             </button>
           </div>
-          <div className="flex max-h-72 flex-wrap justify-center gap-2.5 overflow-y-auto py-1">
+
+          {state.players[discardOwner].discard.length > 0 && (
+            <div className="mt-2.5 rounded-xl border-2 border-[#0d0b0e] bg-[#26202a] px-3 py-1.5 text-center font-display text-xs font-extrabold text-[#ffe066]">
+              {modalHoveredId
+                ? `${CARD_DEFS[modalHoveredId].name} · ${CARD_DEFS[modalHoveredId].blurb}`
+                : 'Pasa el ratón o toca una carta para ver su efecto'}
+            </div>
+          )}
+
+          <div className="mt-3 flex max-h-[62dvh] flex-wrap justify-center gap-3 overflow-y-auto px-1 py-2">
             {state.players[discardOwner].discard.length === 0 && (
-              <p className="py-4 text-sm font-bold text-[#3b323b]">El descarte está vacío.</p>
+              <p className="py-6 text-sm font-bold text-[#3b323b]">El descarte está vacío.</p>
             )}
             {state.players[discardOwner].discard.map((card) => (
-              <CardView
+              <div
                 key={card.uid}
-                defId={card.defId}
-                compact
-                onClick={() => {
-                  setDiscardOwner(null)
-                  setInspectedCard(card.defId)
-                }}
-              />
+                onMouseEnter={() => setModalHoveredId(card.defId)}
+                onMouseLeave={() =>
+                  setModalHoveredId((curr) => (curr === card.defId ? null : curr))
+                }
+              >
+                <CardView
+                  defId={card.defId}
+                  disableHoverZoom
+                  onClick={() => {
+                    playClick()
+                    setInspectedCard(card.defId)
+                  }}
+                />
+              </div>
             ))}
           </div>
         </Modal>
@@ -2467,39 +2577,51 @@ function PlayerBar({
   handCount: number
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-2xl border-2 border-[#0d0b0e] bg-[#d5e0d9] px-2.5 py-1 text-[#0d0b0e] shadow-[3px_3px_0_#0d0b0e]">
-      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-        <span className="font-display text-sm font-extrabold sm:text-base">{name}</span>
+    <div className="flex shrink-0 flex-nowrap items-center justify-between gap-1 rounded-xl border-2 border-[#0d0b0e] bg-[#d5e0d9] px-2 py-0.5 text-[#0d0b0e] shadow-[2px_2px_0_#0d0b0e] sm:rounded-2xl sm:px-2.5 sm:py-1">
+      <div className="flex min-w-0 items-center gap-1 sm:gap-2">
+        <span className="truncate font-display text-xs font-extrabold sm:text-base">{name}</span>
         {initiative && (
-          <span className="rounded-md border border-[#0d0b0e] bg-[#3f93d6] px-1.5 py-0.5 font-display text-[10px] font-extrabold leading-none text-white">
-            ★ Inicial
+          <span className="shrink-0 rounded-md border border-[#0d0b0e] bg-[#3f93d6] px-1 py-0.5 font-display text-[9px] font-extrabold leading-none text-white sm:px-1.5 sm:text-[10px]">
+            ★<span className="hidden sm:inline"> Inicial</span>
           </span>
         )}
         {stood && (
-          <span className="rounded-md border border-[#0d0b0e] bg-[#ff8c3a] px-1.5 py-0.5 font-display text-[10px] font-extrabold leading-none text-[#0d0b0e]">
-            ✋ Plantado
+          <span className="shrink-0 rounded-md border border-[#0d0b0e] bg-[#ff8c3a] px-1 py-0.5 font-display text-[9px] font-extrabold leading-none text-[#0d0b0e] sm:px-1.5 sm:text-[10px]">
+            ✋<span className="hidden sm:inline"> Plantado</span>
           </span>
         )}
-        <Lives value={lives} maxLives={maxLives} delta={lifeDelta} />
       </div>
-      <span className="rounded-lg border border-[#0d0b0e]/40 bg-black/10 px-2 py-0.5 text-[11px] font-extrabold sm:text-xs">
-        🖐️ {handCount}
-      </span>
+      <div className="flex shrink-0 items-center gap-1.5">
+        <Lives value={lives} maxLives={maxLives} delta={lifeDelta} />
+        <span className="rounded-md border border-[#0d0b0e]/40 bg-black/10 px-1.5 py-0.5 text-[10px] font-extrabold sm:text-xs">
+          🖐️{handCount}
+        </span>
+      </div>
     </div>
   )
 }
 
-function Modal({ children, onClose }: { children: ReactNode; onClose?: () => void }) {
+function Modal({
+  children,
+  onClose,
+  wide = false,
+}: {
+  children: ReactNode
+  onClose?: () => void
+  wide?: boolean
+}) {
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-3 backdrop-blur-xs sm:items-center"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-xs sm:p-5"
       onClick={onClose}
     >
       <motion.div
-        initial={{ opacity: 0, scale: 0.9, y: 16 }}
+        initial={{ opacity: 0, scale: 0.92, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-        className="stone-plaque w-full max-w-md rounded-3xl p-5 text-center"
+        className={`stone-plaque flex max-h-[90dvh] w-full flex-col rounded-3xl p-4 text-center sm:p-5 ${
+          wide ? 'max-w-4xl' : 'max-w-md'
+        }`}
         onClick={(e) => e.stopPropagation()}
       >
         {children}

@@ -183,6 +183,35 @@ button {
   scrollbar-width: none;
 }
 
+/* Prevent iOS Safari / Android Chrome long-press "Save Image / Copy" callout on cards */
+.no-callout,
+.no-callout img {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* Responsive 2-tier hand rack for big hands (e.g. All In 22 cards) on tablets/desktops,
+   falling back to single-row horizontal scroll on portrait AND landscape mobile phones */
+.hand-desktop-rack {
+  display: none;
+}
+
+.hand-mobile-scroll {
+  display: block;
+}
+
+@media (min-width: 640px) and (min-height: 541px) {
+  .hand-desktop-rack {
+    display: flex;
+  }
+
+  .hand-mobile-scroll {
+    display: none;
+  }
+}
+
 /* Landscape mobile optimization (wide & short screens like 844x390 / 667x375) */
 @media (orientation: landscape) and (max-height: 540px) {
   .landscape-root {
@@ -243,20 +272,20 @@ button {
   }
 
   .landscape-hand-scroll {
-    padding-top: 0.65rem !important;
-    padding-bottom: 0.15rem !important;
+    padding-top: 1.35rem !important;
+    padding-bottom: 0.25rem !important;
   }
 
   .landscape-card-compact {
-    width: 2.95rem !important;
+    width: 2.7rem !important;
   }
 
   .landscape-pile {
-    width: 2.15rem !important;
+    width: 1.95rem !important;
   }
 
   .landscape-card-hand {
-    width: 3.85rem !important;
+    width: 3.55rem !important;
   }
 
   .landscape-card-large {

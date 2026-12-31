@@ -95,4 +95,34 @@ describe('Colocación', () => {
     expect(state.players[0].table).toHaveLength(4)
     expect(state.players[0].stood).toBe(true)
   })
+
+  it('aplica correctamente los parámetros de partida personalizada', () => {
+    const state = createGame({
+      mode: 'bot',
+      names: ['Tú', 'Bot'],
+      expansions: {
+        allIn: false,
+        vidente: false,
+        hardcore: false,
+        pairedStrategies: false,
+        bestOf3: false,
+      },
+      custom: {
+        enabled: true,
+        startingLives: 8,
+        startingSpecials: 4,
+        startWithBasics: true,
+        drawPerAssault: 3,
+        maxCardsPerAssault: 5,
+      },
+      seed: 99,
+    })
+
+    expect(state.players[0].lives).toBe(8)
+    expect(state.maxLives).toBe(8)
+    expect(state.players[0].hand).toHaveLength(10) // 6 básicas + 4 especiales
+    expect(state.players[0].deck).toHaveLength(14)
+    expect(state.drawCountPerAssault).toBe(3)
+    expect(state.maxCardsPerAssault).toBe(5)
+  })
 })

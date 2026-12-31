@@ -2,6 +2,14 @@ import { CARD_DEFS, cardName, isDual } from './catalog.ts'
 import { opponentAttackCards, previewCombat, winnerFromLives } from './combat.ts'
 import { pickIndex, shuffleInPlace } from './rng.ts'
 import { otherPlayer, playedFrom, resetRound } from './setup.ts'
+import {
+  forPlayer,
+  healPlayerText,
+  ownedCard,
+  ownedCardLower,
+  playerAction,
+  toHandOf,
+} from './text.ts'
 import type {
   GameAction,
   GameState,
@@ -51,7 +59,14 @@ function drawCard(state: GameState, playerId: PlayerId): ReturnType<typeof playe
     player.deck = player.discard
     player.discard = []
     state.rng = shuffleInPlace(player.deck, state.rng)
-    log(state, `${pname(state, playerId)} baraja su descarte para formar un nuevo mazo.`)
+    log(
+      state,
+      playerAction(
+        pname(state, playerId),
+        'barajas tu descarte para formar un nuevo mazo.',
+        'baraja su descarte para formar un nuevo mazo.',
+      ),
+    )
   }
   return player.deck.shift() ?? null
 }
@@ -77,7 +92,7 @@ function autoStandIfNeeded(state: GameState, playerId: PlayerId): void {
   if (player.stood) return
   if (player.table.length >= state.maxCardsPerAssault || player.hand.length === 0) {
     player.stood = true
-    log(state, `${pname(state, playerId)} queda plantado.`)
+    log(state, playerAction(pname(state, playerId), 'te plantas.', 'se planta.'))
   }
 }
 
@@ -200,7 +215,7 @@ function resolveIncoming(
   if (id === 'fuego') {
     const targets = state.players[otherPlayer(player)].table
     if (targets.length === 0) {
-      log(state, `${pname(state, player)} no tiene objetivo para Fuego.`)
+      log(state, `${ownedCard(pname(state, player), 'Fuego')} no tiene objetivo.`)
       const removed = removeFromTable(state, played.card.uid)
       if (removed) discardPlayed(state, removed)
       return
@@ -239,7 +254,7 @@ function resolveCardEffect(
 
   if (id === 'muerte') {
     if (state.players[player].discard.length === 0) {
-      log(state, `Muerte de ${pname(state, player)} no hace nada: el descarte está vacío.`)
+      log(state, `${ownedCard(pname(state, player), 'Muerte')} no hace nada: el descarte está vacío.`)
       played.resolved = true
       return
     }
@@ -251,14 +266,14 @@ function resolveCardEffect(
     const drawn = drawCard(state, player)
     played.resolved = true
     if (!drawn) {
-      log(state, `Araña de ${pname(state, player)} no encuentra cartas.`)
+      log(state, `${ownedCard(pname(state, player), 'Araña')} no encuentra cartas.`)
       return
     }
     const incoming = playedFrom(drawn, player, true)
     state.players[player].table.push(incoming)
     log(
       state,
-      `Araña de ${pname(state, player)} juega ${cardName(drawn.defId)}.`,
+      `${ownedCard(pname(state, player), 'Araña')} juega ${cardName(drawn.defId)}.`,
     )
     resolveIncoming(state, player, incoming)
     return
@@ -268,21 +283,21 @@ function resolveCardEffect(
     played.resolved = true
     const rival = state.players[otherPlayer(player)]
     if (rival.hand.length === 0) {
-      log(state, `Ladrón de ${pname(state, player)} no encuentra cartas en la mano rival.`)
+      log(state, `${ownedCard(pname(state, player), 'Ladrón')} no encuentra cartas en la mano rival.`)
       return
     }
     const pick = pickIndex(rival.hand.length, state.rng)
     state.rng = pick.seed
     const [stolen] = rival.hand.splice(pick.index, 1)
     state.players[player].hand.push(stolen)
-    log(state, `Ladrón de ${pname(state, player)} roba 1 carta de la mano rival.`)
+    log(state, `${ownedCard(pname(state, player), 'Ladrón')} roba 1 carta de la mano rival.`)
     return
   }
 
   if (id === 'mago') {
     const basics = state.players[player].table.filter((card) => CARD_DEFS[card.card.defId].basic)
     if (basics.length === 0) {
-      log(state, `Mago de ${pname(state, player)} no tiene cartas básicas propias.`)
+      log(state, `${ownedCard(pname(state, player), 'Mago')} no tiene cartas básicas propias.`)
       played.resolved = true
       return
     }
@@ -299,7 +314,7 @@ function beginCombat(state: GameState): void {
     if (worms > 0) {
       log(
         state,
-        `Gusano de ${player.name} rompe ${worms} de defensa rival.`,
+        `${ownedCard(player.name, 'Gusano')} rompe ${worms} de defensa rival.`,
       )
     }
   }
@@ -320,10 +335,10 @@ function applyCombat(state: GameState): void {
     `${pname(state, 1)}: ataque ${result.sides[1].attack} vs defensa ${result.sides[0].defenseAfterGusano}. Daño recibido: ${result.sides[1].damageTaken}.`,
   )
   if (result.sides[0].hadaHeals > 0) {
-    log(state, `Hada cura a ${pname(state, 0)} (+${result.sides[0].hadaHeals}).`)
+    log(state, healPlayerText(pname(state, 0), result.sides[0].hadaHeals))
   }
   if (result.sides[1].hadaHeals > 0) {
-    log(state, `Hada cura a ${pname(state, 1)} (+${result.sides[1].hadaHeals}).`)
+    log(state, healPlayerText(pname(state, 1), result.sides[1].hadaHeals))
   }
   log(
     state,
@@ -345,7 +360,7 @@ function finishIfNeeded(state: GameState): boolean {
       state,
       livesWinner === 'draw'
         ? 'Empate: ambos jugadores se quedan sin vidas.'
-        : `${pname(state, livesWinner)} gana la partida.`,
+        : playerAction(pname(state, livesWinner), 'ganas la partida.', 'gana la partida.'),
     )
     return true
   }
@@ -359,7 +374,7 @@ function finishIfNeeded(state: GameState): boolean {
     }
   }
 
-  if (state.expansions.allIn) {
+  if (state.expansions.allIn || state.drawCountPerAssault === 0) {
     const emptyBoth = state.players.every((player) => player.hand.length === 0)
     if (emptyBoth) {
       const winner = compareLives(state)
@@ -368,8 +383,8 @@ function finishIfNeeded(state: GameState): boolean {
       log(
         state,
         winner === 0 || winner === 1
-          ? `All In: ${pname(state, winner)} gana por tener más vidas.`
-          : 'All In: empate por vidas.',
+          ? `Sin cartas: ${playerAction(pname(state, winner), 'ganas por tener más vidas.', 'gana por tener más vidas.')}`
+          : 'Sin cartas: empate por vidas.',
       )
       return true
     }
@@ -388,14 +403,21 @@ function applyRoundScore(state: GameState, roundWinner: Winner): void {
   state.roundWinner = roundWinner
   if (roundWinner === 0 || roundWinner === 1) {
     state.scores[roundWinner] += 1
-    log(state, `${pname(state, roundWinner)} gana la ronda.`)
+    log(state, playerAction(pname(state, roundWinner), 'ganas la ronda.', 'gana la ronda.'))
   } else {
     log(state, 'La ronda termina en empate. Nadie puntúa.')
   }
   if (state.scores[0] >= 2 || state.scores[1] >= 2) {
     state.winner = state.scores[0] >= 2 ? 0 : 1
     state.phase = 'game_over'
-    log(state, `${pname(state, state.winner)} gana la partida al mejor de 3.`)
+    log(
+      state,
+      playerAction(
+        pname(state, state.winner),
+        'ganas la partida al mejor de 3.',
+        'gana la partida al mejor de 3.',
+      ),
+    )
     return
   }
   state.phase = 'round_over'
@@ -409,19 +431,24 @@ function doMaintenance(state: GameState): void {
   }
   log(state, 'Las cartas jugadas van al descarte personal.')
 
-  if (state.drawAfterAssault) {
+  if (state.drawAfterAssault && state.drawCountPerAssault > 0) {
     for (const id of [0, 1] as PlayerId[]) {
       let drawnCount = 0
-      for (let i = 0; i < 2; i += 1) {
+      for (let i = 0; i < state.drawCountPerAssault; i += 1) {
         const drawn = drawCard(state, id)
         if (!drawn) break
         state.players[id].hand.push(drawn)
         drawnCount += 1
       }
       if (drawnCount > 0) {
+        const cardWord = drawnCount === 1 ? 'carta' : 'cartas'
         log(
           state,
-          `${pname(state, id)} roba ${drawnCount} ${drawnCount === 1 ? 'carta' : 'cartas'}.`,
+          playerAction(
+            pname(state, id),
+            `robas ${drawnCount} ${cardWord}.`,
+            `roba ${drawnCount} ${cardWord}.`,
+          ),
         )
       }
     }
@@ -434,7 +461,7 @@ function doMaintenance(state: GameState): void {
   state.assault += 1
   state.phase = 'placement'
   state.lastCombat = state.lastCombat
-  log(state, `Iniciativa para ${pname(state, state.initiative)}.`)
+  log(state, `Iniciativa ${forPlayer(pname(state, state.initiative))}.`)
 }
 
 function advance(state: GameState): GameState {
@@ -463,7 +490,7 @@ function advance(state: GameState): GameState {
       }
       const targets = state.players[otherPlayer(next.player)].table
       if (targets.length === 0) {
-        log(state, `Fuego de ${pname(state, next.player)} no tiene objetivo.`)
+        log(state, `${ownedCard(pname(state, next.player), 'Fuego')} no tiene objetivo.`)
         const removed = removeFromTable(state, next.played.card.uid)
         if (removed) discardPlayed(state, removed)
         continue
@@ -540,7 +567,10 @@ function advance(state: GameState): GameState {
       }
       const targets = opponentAttackCards(state, next.player)
       if (targets.length === 0) {
-        log(state, `Esqueleto de ${pname(state, next.player)} no tiene ataques que bloquear.`)
+        log(
+          state,
+          `${ownedCard(pname(state, next.player), 'Esqueleto')} no tiene ataques que bloquear.`,
+        )
         next.played.resolved = true
         continue
       }
@@ -568,7 +598,7 @@ function applyFuego(state: GameState, targetUid: string): void {
     discardPlayed(state, target)
     log(
       state,
-      `Fuego de ${pname(state, pending.player)} anula ${cardName(target.card.defId)}.`,
+      `${ownedCard(pname(state, pending.player), 'Fuego')} anula ${cardName(target.card.defId)}.`,
     )
   }
   state.pending = null
@@ -582,7 +612,7 @@ function applyCalamar(state: GameState, targetUid: string): void {
     state.players[target.card.owner].hand.push(target.card)
     log(
       state,
-      `Calamar de ${pname(state, pending.player)} devuelve ${cardName(target.card.defId)} a la mano de ${pname(state, target.card.owner)}.`,
+      `${ownedCard(pname(state, pending.player), 'Calamar')} devuelve ${cardName(target.card.defId)} ${toHandOf(pname(state, target.card.owner))}.`,
     )
   }
   const source = findOnTable(state, pending.sourceUid)
@@ -607,8 +637,16 @@ function applyMutable(state: GameState, action: GameAction): void {
     log(
       state,
       faceUp
-        ? `${pname(state, action.player)} juega Fantasma boca arriba.`
-        : `${pname(state, action.player)} baja 1 carta boca abajo.`,
+        ? playerAction(
+            pname(state, action.player),
+            'juegas Fantasma boca arriba.',
+            'juega Fantasma boca arriba.',
+          )
+        : playerAction(
+            pname(state, action.player),
+            'bajas 1 carta boca abajo.',
+            'baja 1 carta boca abajo.',
+          ),
     )
     if (faceUp) {
       const hidden = state.players[otherPlayer(action.player)].table.filter((c) => !c.faceUp)
@@ -653,13 +691,25 @@ function applyMutable(state: GameState, action: GameAction): void {
     }
 
     if (faceDownCount > 0) {
+      const cardWord = faceDownCount === 1 ? 'carta' : 'cartas'
       log(
         state,
-        `${pname(state, action.player)} baja ${faceDownCount} ${faceDownCount === 1 ? 'carta' : 'cartas'} boca abajo.`,
+        playerAction(
+          pname(state, action.player),
+          `bajas ${faceDownCount} ${cardWord} boca abajo.`,
+          `baja ${faceDownCount} ${cardWord} boca abajo.`,
+        ),
       )
     }
     if (fantasmaUid) {
-      log(state, `${pname(state, action.player)} juega Fantasma boca arriba.`)
+      log(
+        state,
+        playerAction(
+          pname(state, action.player),
+          'juegas Fantasma boca arriba.',
+          'juega Fantasma boca arriba.',
+        ),
+      )
       const hidden = state.players[otherPlayer(action.player)].table.filter((c) => !c.faceUp)
       if (hidden.length > 0) {
         setPending(state, 'fantasma', action.player, fantasmaUid, false)
@@ -676,7 +726,7 @@ function applyMutable(state: GameState, action: GameAction): void {
     if ((state.phase !== 'placement' && state.phase !== 'fantasma') || state.pending) return
     if (action.player !== state.currentPlayer) return
     state.players[action.player].stood = true
-    log(state, `${pname(state, action.player)} queda plantado.`)
+    log(state, playerAction(pname(state, action.player), 'te plantas.', 'se planta.'))
     nextPlacementPlayer(state)
     return
   }
@@ -692,7 +742,14 @@ function applyMutable(state: GameState, action: GameAction): void {
     } else {
       markResolved(source?.played)
     }
-    log(state, `${pname(state, action.player)} no tiene objetivo válido.`)
+    log(
+      state,
+      playerAction(
+        pname(state, action.player),
+        'no tienes objetivo válido.',
+        'no tiene objetivo válido.',
+      ),
+    )
     state.pending = null
     if (pending.type === 'fantasma') {
       state.phase = 'placement'
@@ -712,7 +769,7 @@ function applyMutable(state: GameState, action: GameAction): void {
         found.played.faceUp = true
         log(
           state,
-          `Fantasma revela ${cardName(found.played.card.defId)} de ${pname(state, found.player)}.`,
+          `Fantasma revela ${ownedCardLower(pname(state, found.player), cardName(found.played.card.defId))}.`,
         )
       }
       state.pending = null
@@ -737,7 +794,7 @@ function applyMutable(state: GameState, action: GameAction): void {
         found.played.magoBonus += 1
         log(
           state,
-          `Mago potencia ${cardName(found.played.card.defId)} de ${pname(state, pending.player)}.`,
+          `${ownedCard(pname(state, pending.player), 'Mago')} potencia ${ownedCardLower(pname(state, pending.player), cardName(found.played.card.defId))}.`,
         )
       }
       markResolved(findOnTable(state, pending.sourceUid)?.played)
@@ -751,7 +808,7 @@ function applyMutable(state: GameState, action: GameAction): void {
         found.played.blocked = true
         log(
           state,
-          `Esqueleto de ${pname(state, pending.player)} bloquea ${cardName(found.played.card.defId)}.`,
+          `${ownedCard(pname(state, pending.player), 'Esqueleto')} bloquea ${cardName(found.played.card.defId)}.`,
         )
       }
       markResolved(findOnTable(state, pending.sourceUid)?.played)
@@ -786,7 +843,7 @@ function applyMutable(state: GameState, action: GameAction): void {
     found.played.resolved = true
     log(
       state,
-      `${cardName(found.played.card.defId)} de ${pname(state, action.player)} actúa como ${action.mode === 'attack' ? 'ataque' : 'defensa'}.`,
+      `${ownedCard(pname(state, action.player), cardName(found.played.card.defId))} actúa como ${action.mode === 'attack' ? 'ataque' : 'defensa'}.`,
     )
     state.pending = null
     return
@@ -806,7 +863,7 @@ function applyMutable(state: GameState, action: GameAction): void {
     if (state.phase !== 'round_over') return
     resetRound(state)
     log(state, `Comienza la ronda ${state.round}.`)
-    log(state, `Iniciativa para ${pname(state, state.initiative)}.`)
+    log(state, `Iniciativa ${forPlayer(pname(state, state.initiative))}.`)
   }
 }
 

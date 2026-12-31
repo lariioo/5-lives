@@ -1,8 +1,10 @@
 import { BASIC_IDS, CARD_DEFS, SPECIAL_IDS } from './catalog.ts'
 import { shuffleInPlace } from './rng.ts'
+import { forPlayer } from './text.ts'
 import type {
   CardId,
   CardInstance,
+  CustomRules,
   ExpansionFlags,
   GameConfig,
   GameState,
@@ -18,6 +20,55 @@ export const DEFAULT_EXPANSIONS: ExpansionFlags = {
   hardcore: false,
   pairedStrategies: false,
   bestOf3: false,
+}
+
+export const DEFAULT_CUSTOM_RULES: CustomRules = {
+  enabled: false,
+  startingLives: 5,
+  startingSpecials: 2,
+  startWithBasics: true,
+  drawPerAssault: 2,
+  maxCardsPerAssault: 4,
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, Math.round(value)))
+}
+
+function normalizeCustom(partial?: Partial<CustomRules>): CustomRules {
+  const merged = { ...DEFAULT_CUSTOM_RULES, ...partial }
+  return {
+    enabled: Boolean(merged.enabled),
+    startingLives: clamp(merged.startingLives, 1, 10),
+    startingSpecials: clamp(merged.startingSpecials, merged.startWithBasics ? 0 : 1, merged.startWithBasics ? 18 : 24),
+    startWithBasics: Boolean(merged.startWithBasics),
+    drawPerAssault: clamp(merged.drawPerAssault, 0, 6),
+    maxCardsPerAssault: clamp(merged.maxCardsPerAssault, 1, 6),
+  }
+}
+
+function resolveParameters(expansions: ExpansionFlags, custom: CustomRules): {
+  lives: number
+  maxLives: number
+  maxCardsPerAssault: number
+  drawCountPerAssault: number
+} {
+  if (custom.enabled) {
+    return {
+      lives: custom.startingLives,
+      maxLives: custom.startingLives,
+      maxCardsPerAssault: custom.maxCardsPerAssault,
+      drawCountPerAssault: custom.drawPerAssault,
+    }
+  }
+  const lives = expansions.hardcore ? 1 : 5
+  const drawCountPerAssault = expansions.allIn || expansions.bestOf3 ? 0 : 2
+  return {
+    lives,
+    maxLives: 5,
+    maxCardsPerAssault: expansions.pairedStrategies ? 2 : 4,
+    drawCountPerAssault,
+  }
 }
 
 export function otherPlayer(id: PlayerId): PlayerId {
@@ -80,11 +131,31 @@ function dealStandard(
   player: PlayerState,
   rng: number,
   expansions: ExpansionFlags,
+  custom: CustomRules,
 ): number {
   const deck = createDeck(player.id)
+
+  if (custom.enabled) {
+    if (!custom.startWithBasics) {
+      const all = [...deck]
+      const seed = shuffleInPlace(all, rng)
+      const count = clamp(custom.startingSpecials, 1, all.length)
+      player.hand = all.slice(0, count)
+      player.deck = all.slice(count)
+      return seed
+    }
+    const basics = deck.filter((card) => CARD_DEFS[card.defId].basic)
+    const specials = deck.filter((card) => !CARD_DEFS[card.defId].basic)
+    const seed = shuffleInPlace(specials, rng)
+    const count = clamp(custom.startingSpecials, 0, specials.length)
+    player.hand = [...basics, ...specials.slice(0, count)]
+    player.deck = specials.slice(count)
+    return seed
+  }
+
   const basics = deck.filter((card) => CARD_DEFS[card.defId].basic)
   const specials = deck.filter((card) => !CARD_DEFS[card.defId].basic)
-  let seed = shuffleInPlace(specials, rng)
+  const seed = shuffleInPlace(specials, rng)
 
   player.hand = [...basics]
   if (expansions.allIn) {
@@ -102,15 +173,16 @@ function dealStandard(
 
 export function createGame(config: GameConfig): GameState {
   const expansions = { ...DEFAULT_EXPANSIONS, ...config.expansions }
+  const custom = normalizeCustom(config.custom)
+  const params = resolveParameters(expansions, custom)
   const seed = (config.seed ?? Date.now()) >>> 0
-  const lives = expansions.hardcore ? 1 : 5
   const players: [PlayerState, PlayerState] = [
-    emptyPlayer(0, config.names[0], lives),
-    emptyPlayer(1, config.names[1], lives),
+    emptyPlayer(0, config.names[0], params.lives),
+    emptyPlayer(1, config.names[1], params.lives),
   ]
 
-  let rng = dealStandard(players[0], seed, expansions)
-  rng = dealStandard(players[1], rng, expansions)
+  let rng = dealStandard(players[0], seed, expansions, custom)
+  rng = dealStandard(players[1], rng, expansions, custom)
   const firstRoll = rng % 2
   const first = firstRoll as PlayerId
   rng = (rng + 1) >>> 0
@@ -120,6 +192,7 @@ export function createGame(config: GameConfig): GameState {
     rng,
     mode: config.mode,
     expansions,
+    custom,
     players,
     initiative: first,
     currentPlayer: first,
@@ -133,14 +206,15 @@ export function createGame(config: GameConfig): GameState {
     winner: null,
     roundWinner: null,
     lastCombat: null,
-    maxCardsPerAssault: expansions.pairedStrategies ? 2 : 4,
-    drawAfterAssault: !(expansions.allIn || expansions.bestOf3),
-    maxLives: 5,
+    maxCardsPerAssault: params.maxCardsPerAssault,
+    drawAfterAssault: params.drawCountPerAssault > 0,
+    drawCountPerAssault: params.drawCountPerAssault,
+    maxLives: params.maxLives,
   }
 
   state.log.push({
     id: state.nextLogId,
-    text: `Iniciativa para ${state.players[first].name}.`,
+    text: `Iniciativa ${forPlayer(state.players[first].name)}.`,
   })
   state.nextLogId += 1
   return state
@@ -148,12 +222,13 @@ export function createGame(config: GameConfig): GameState {
 
 export function createScenario(options: ScenarioOptions): GameState {
   const expansions = { ...DEFAULT_EXPANSIONS, ...options.expansions }
-  const lives = expansions.hardcore ? 1 : 5
+  const custom = normalizeCustom(options.custom)
+  const params = resolveParameters(expansions, custom)
   const names = options.names ?? ['Jugador 1', 'Jugador 2']
   const pools: [CardInstance[], CardInstance[]] = [createDeck(0), createDeck(1)]
   const players: [PlayerState, PlayerState] = [
-    emptyPlayer(0, names[0], options.players[0].lives ?? lives),
-    emptyPlayer(1, names[1], options.players[1].lives ?? lives),
+    emptyPlayer(0, names[0], options.players[0].lives ?? params.lives),
+    emptyPlayer(1, names[1], options.players[1].lives ?? params.lives),
   ]
 
   for (const id of [0, 1] as PlayerId[]) {
@@ -177,6 +252,7 @@ export function createScenario(options: ScenarioOptions): GameState {
     rng: options.seed ?? 1,
     mode: 'local',
     expansions,
+    custom,
     players,
     initiative,
     currentPlayer: initiative,
@@ -190,24 +266,25 @@ export function createScenario(options: ScenarioOptions): GameState {
     winner: null,
     roundWinner: null,
     lastCombat: null,
-    maxCardsPerAssault: expansions.pairedStrategies ? 2 : 4,
-    drawAfterAssault: !(expansions.allIn || expansions.bestOf3),
-    maxLives: 5,
+    maxCardsPerAssault: params.maxCardsPerAssault,
+    drawAfterAssault: params.drawCountPerAssault > 0,
+    drawCountPerAssault: params.drawCountPerAssault,
+    maxLives: params.maxLives,
   }
 }
 
 export function resetRound(state: GameState): void {
-  const lives = state.expansions.hardcore ? 1 : 5
+  const params = resolveParameters(state.expansions, state.custom)
   for (const player of state.players) {
-    player.lives = lives
+    player.lives = params.lives
     player.hand = []
     player.deck = []
     player.discard = []
     player.table = []
     player.stood = false
   }
-  let rng = dealStandard(state.players[0], state.rng, state.expansions)
-  rng = dealStandard(state.players[1], rng, state.expansions)
+  let rng = dealStandard(state.players[0], state.rng, state.expansions, state.custom)
+  rng = dealStandard(state.players[1], rng, state.expansions, state.custom)
   const roll = rng % 2
   state.rng = rng
   state.initiative = roll as PlayerId

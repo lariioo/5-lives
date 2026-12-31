@@ -14,11 +14,12 @@ export default function App() {
     <>
       {!game.state ? (
         <MenuScreen
-          onStart={(mode, expansions) =>
+          onStart={(mode, expansions, custom) =>
             game.start(
               mode,
               expansions,
               mode === 'bot' ? ['Tú', 'Bot'] : ['Jugador 1', 'Jugador 2'],
+              custom,
             )
           }
           onRules={() => setRules(true)}
