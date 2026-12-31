@@ -186,9 +186,9 @@ button {
 /* Landscape mobile optimization (wide & short screens like 844x390 / 667x375) */
 @media (orientation: landscape) and (max-height: 540px) {
   .landscape-root {
-    gap: 0.3rem !important;
-    padding-top: 0.3rem !important;
-    padding-bottom: 0.3rem !important;
+    gap: 0.25rem !important;
+    padding-top: 0.25rem !important;
+    padding-bottom: 0.25rem !important;
   }
 
   .landscape-hide {
@@ -198,7 +198,8 @@ button {
   .landscape-arena-grid {
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 0.45rem !important;
+    grid-template-rows: minmax(0, 1fr) auto !important;
+    gap: 0.35rem !important;
     align-items: stretch !important;
   }
 
@@ -223,40 +224,39 @@ button {
   }
 
   .landscape-mat {
-    padding: 0.4rem 0.5rem !important;
-    border-radius: 1rem !important;
+    padding: 0.3rem 0.45rem !important;
+    border-radius: 0.9rem !important;
   }
 
   .landscape-table-row {
-    min-height: 5.2rem !important;
-    margin-top: 0.35rem !important;
-    padding-top: 0.15rem !important;
-    padding-bottom: 0.15rem !important;
-    gap: 0.35rem !important;
+    min-height: 0 !important;
+    margin-top: 0.2rem !important;
+    padding-top: 0.1rem !important;
+    padding-bottom: 0.1rem !important;
+    gap: 0.3rem !important;
   }
 
   .landscape-dock {
-    position: static !important;
-    padding-top: 0.35rem !important;
-    padding-bottom: 0.35rem !important;
-    border-radius: 1rem !important;
+    padding-top: 0.25rem !important;
+    padding-bottom: 0.25rem !important;
+    border-radius: 0.9rem !important;
   }
 
   .landscape-hand-scroll {
-    padding-top: 0.9rem !important;
-    padding-bottom: 0.25rem !important;
+    padding-top: 0.65rem !important;
+    padding-bottom: 0.15rem !important;
   }
 
   .landscape-card-compact {
-    width: 3.45rem !important;
+    width: 3.15rem !important;
   }
 
   .landscape-card-hand {
-    width: 4.35rem !important;
+    width: 3.85rem !important;
   }
 
   .landscape-card-large {
-    width: 10.5rem !important;
+    width: 9.5rem !important;
   }
 
   .landscape-lightbox {

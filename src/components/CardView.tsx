@@ -49,6 +49,7 @@ interface CardViewProps {
   fanY?: number
   layoutId?: string
   onHoverChange?: (hovering: boolean) => void
+  onDoubleClick?: () => void
   onClick?: () => void
 }
 
@@ -129,6 +130,7 @@ export function CardView({
   fanY = 0,
   layoutId,
   onHoverChange,
+  onDoubleClick,
   onClick,
 }: CardViewProps) {
   const frontArt = useCardArt(defId ?? 'back')
@@ -140,10 +142,10 @@ export function CardView({
 
   // Exact 709:1004 playing-card aspect ratio matching the hand-drawn PNGs!
   const size = large
-    ? 'landscape-card-large w-56 sm:w-64 aspect-[709/1004]'
+    ? 'landscape-card-large w-44 sm:w-56 aspect-[709/1004]'
     : compact
-      ? 'landscape-card-compact w-[4.45rem] sm:w-[5.7rem] lg:w-[6.25rem] aspect-[709/1004]'
-      : 'landscape-card-hand w-[5.75rem] sm:w-[6.75rem] lg:w-[7.35rem] aspect-[709/1004]'
+      ? 'landscape-card-compact w-[4.05rem] sm:w-[5.3rem] lg:w-[5.9rem] aspect-[709/1004]'
+      : 'landscape-card-hand w-[4.75rem] sm:w-[6.25rem] lg:w-[7rem] aspect-[709/1004]'
 
   const interactive = Boolean(onClick)
   const vfxGlow = vfxGlowColor(vfx)
@@ -279,6 +281,7 @@ export function CardView({
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
         onClick={onClick}
+        onDoubleClick={onDoubleClick}
         disabled={!interactive}
         style={{
           zIndex: tilt.hovering ? 30 : vfx ? 25 : sourceActive ? 20 : 1,

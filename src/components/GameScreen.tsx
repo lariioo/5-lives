@@ -320,6 +320,7 @@ export function GameScreen({
   const [discardOwner, setDiscardOwner] = useState<PlayerId | null>(null)
   const [logOpen, setLogOpen] = useState(false)
   const [inspectedCard, setInspectedCard] = useState<CardId | null>(null)
+  const [selectedHandUid, setSelectedHandUid] = useState<string | null>(null)
   const [hoveredCard, setHoveredCard] = useState<{
     uid: string
     defId: CardId
@@ -463,10 +464,13 @@ export function GameScreen({
     setHoveredCard((current) => (current?.uid === uid ? null : current))
   }, [])
 
-  // Clear hover preview whenever game state updates so played/removed cards never linger
+  // Clear hover preview & hand selection whenever game state updates
   useEffect(() => {
     setHoveredCard(null)
-  }, [state])
+    setSelectedHandUid((current) =>
+      current && state.players[viewer].hand.some((c) => c.uid === current) ? current : null,
+    )
+  }, [state, viewer])
 
   // Pause Bot while sequential spotlight is playing
   useEffect(() => {
@@ -1173,10 +1177,24 @@ export function GameScreen({
     !state.pending &&
     !me.stood
 
+  const canPlayFromHand =
+    canStandNow && me.table.length < state.maxCardsPerAssault
+
+  const selectedHandCard = useMemo(
+    () => (selectedHandUid ? me.hand.find((c) => c.uid === selectedHandUid) ?? null : null),
+    [me.hand, selectedHandUid],
+  )
+
+  const playSelectedHandCard = useCallback(() => {
+    if (!selectedHandCard || !canPlayFromHand) return
+    onAction({ type: 'PLAY_CARD', player: viewer, uid: selectedHandCard.uid })
+    setSelectedHandUid(null)
+  }, [selectedHandCard, canPlayFromHand, onAction, viewer])
+
   return (
     <motion.div
       animate={shakeControls}
-      className="landscape-root relative mx-auto flex min-h-dvh w-full max-w-[1480px] flex-col gap-2 overflow-x-clip px-2.5 pb-2 pt-2 sm:gap-3 sm:px-5 sm:py-3"
+      className="landscape-root relative mx-auto flex h-dvh max-h-dvh w-full max-w-[1480px] flex-col gap-1.5 overflow-hidden overscroll-none px-2 pb-1.5 pt-1.5 sm:gap-2.5 sm:px-5 sm:py-2.5"
     >
       {/* Screen-edge impact vignette flash */}
       <AnimatePresence>
@@ -1202,7 +1220,7 @@ export function GameScreen({
       </AnimatePresence>
 
       {/* Compact Comic Top Header */}
-      <header className="flex flex-wrap items-center justify-between gap-1.5">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-1.5">
         <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
           <span className="comic-box-sm -rotate-1 rounded-xl bg-[#3f93d6] px-2.5 py-1 font-display text-sm font-extrabold leading-none text-white sm:text-xl">
             5 LIVES
@@ -1275,7 +1293,7 @@ export function GameScreen({
       </header>
 
       {/* Slim 3-Step Phase Progress & Turn Ribbon */}
-      <div className="comic-box-sm flex flex-wrap items-center justify-between gap-1.5 rounded-2xl bg-[#26202a] px-2.5 py-1.5">
+      <div className="comic-box-sm landscape-hide flex shrink-0 flex-wrap items-center justify-between gap-1.5 rounded-2xl bg-[#26202a] px-2.5 py-1">
         <div className="flex items-center gap-1 text-[10px] font-extrabold sm:text-xs">
           {[
             { idx: 0, label: '1. Coloc.' },
@@ -1381,13 +1399,13 @@ export function GameScreen({
       </AnimatePresence>
 
       {/* Responsive Widescreen Grid: Full-width Arena + Desktop Live Sidebar */}
-      <div className="flex flex-1 flex-col gap-2 lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start lg:gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="flex min-h-0 flex-1 flex-col gap-1.5 lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-stretch lg:gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
         {/* Left/Center Column: Arena + Hand */}
-        <div className="flex min-w-0 flex-1 flex-col gap-2 sm:gap-2.5">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-1.5 sm:gap-2">
           {/* Main Arena (Rival Mat + Center Strip + My Mat; side-by-side in landscape mobile!) */}
-          <main className="landscape-arena-grid flex flex-1 flex-col gap-2 sm:gap-2.5">
+          <main className="landscape-arena-grid flex min-h-0 flex-1 flex-col gap-1.5 sm:gap-2">
         {/* Rival Dungeon Mat */}
-        <section className="dungeon-mat landscape-mat landscape-order-1 rounded-3xl p-2.5 sm:p-3">
+        <section className="dungeon-mat landscape-mat landscape-order-1 flex min-h-0 flex-1 flex-col justify-between rounded-2xl p-2 sm:rounded-3xl sm:p-2.5">
           <PlayerBar
             name={foe.name}
             lives={displayedLives(rival)}
@@ -1420,7 +1438,7 @@ export function GameScreen({
               ))}
             </div>
           )}
-          <div className="landscape-table-row mt-2.5 flex min-h-[7.2rem] flex-wrap items-center justify-center gap-2 py-1 sm:min-h-[8.6rem] sm:gap-3">
+          <div className="landscape-table-row mt-1 flex min-h-0 flex-1 flex-wrap items-center justify-center gap-1.5 py-0.5 sm:gap-3">
             <AnimatePresence mode="popLayout">
               {foe.table.map((played) => {
                 const isTarget = myTurn && legal.includes(played.card.uid)
@@ -1481,7 +1499,7 @@ export function GameScreen({
           <motion.div
             animate={clashPulse ? { scale: [1, 1.03, 1] } : undefined}
             transition={{ duration: 0.3 }}
-            className="comic-box landscape-span-2 landscape-order-3 rounded-2xl bg-[#26202a] p-2.5 sm:p-3"
+            className="comic-box landscape-span-2 landscape-order-3 shrink-0 rounded-2xl bg-[#26202a] px-2.5 py-1.5 sm:p-2.5"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <ScoreSide
@@ -1509,70 +1527,10 @@ export function GameScreen({
                 defense={displayedDef(viewer)}
               />
             </div>
-
-            {/* Assault Summary & Continue CTA */}
-            <AnimatePresence>
-              {state.phase === 'combat' &&
-                state.lastCombat &&
-                combatFinished &&
-                (state.mode === 'local' || viewer === 0) && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 10, scale: 0.96 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 6 }}
-                    transition={{ type: 'spring', stiffness: 360, damping: 22 }}
-                    className="stone-plaque mt-2.5 flex flex-col gap-2.5 rounded-2xl p-3 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div className="space-y-0.5 text-xs font-extrabold sm:text-sm">
-                      <p className="font-display text-sm font-extrabold text-[#8345bd]">
-                        Resultado del asalto
-                      </p>
-                      <p>
-                        {foe.name}: {state.lastCombat.sides[rival].livesBefore} →{' '}
-                        <strong>{state.lastCombat.sides[rival].livesAfter} ❤️</strong>
-                        {state.lastCombat.sides[rival].damageTaken > 0 && (
-                          <span className="ml-1.5 text-[#dc382e]">
-                            (-{state.lastCombat.sides[rival].damageTaken} daño)
-                          </span>
-                        )}
-                        {state.lastCombat.sides[rival].hadaHeals > 0 && (
-                          <span className="ml-1.5 text-[#228c3a]">
-                            (+{state.lastCombat.sides[rival].hadaHeals} Hada)
-                          </span>
-                        )}
-                      </p>
-                      <p>
-                        {me.name}: {state.lastCombat.sides[viewer].livesBefore} →{' '}
-                        <strong>{state.lastCombat.sides[viewer].livesAfter} ❤️</strong>
-                        {state.lastCombat.sides[viewer].damageTaken > 0 && (
-                          <span className="ml-1.5 text-[#dc382e]">
-                            (-{state.lastCombat.sides[viewer].damageTaken} daño)
-                          </span>
-                        )}
-                        {state.lastCombat.sides[viewer].hadaHeals > 0 && (
-                          <span className="ml-1.5 text-[#228c3a]">
-                            (+{state.lastCombat.sides[viewer].hadaHeals} Hada)
-                          </span>
-                        )}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      className="comic-btn w-full rounded-xl bg-[#dc382e] px-5 py-2.5 font-display text-base font-extrabold text-white sm:w-auto"
-                      onClick={() => {
-                        playClick()
-                        onAction({ type: 'CONFIRM_COMBAT' })
-                      }}
-                    >
-                      Continuar →
-                    </button>
-                  </motion.div>
-                )}
-            </AnimatePresence>
           </motion.div>
         ) : (
           /* Live Placement ATK/DEF Counter Bar */
-          <div className="comic-box-sm landscape-span-2 landscape-order-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#26202a] px-3 py-2">
+          <div className="comic-box-sm landscape-span-2 landscape-order-3 flex shrink-0 flex-wrap items-center justify-between gap-1.5 rounded-2xl bg-[#26202a] px-2.5 py-1.5">
             <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
               <span className="font-display text-[11px] font-extrabold tracking-wide text-[#d5e0d9] sm:text-xs">
                 TU MESA ({me.table.length}/{state.maxCardsPerAssault})
@@ -1643,8 +1601,8 @@ export function GameScreen({
         </AnimatePresence>
 
         {/* Your Dungeon Mat */}
-        <section className="dungeon-mat landscape-mat landscape-order-2 rounded-3xl p-2.5 sm:p-3">
-          <div className="landscape-table-row flex min-h-[7.2rem] flex-wrap items-center justify-center gap-2 py-1 sm:min-h-[8.6rem] sm:gap-3">
+        <section className="dungeon-mat landscape-mat landscape-order-2 flex min-h-0 flex-1 flex-col justify-between rounded-2xl p-2 sm:rounded-3xl sm:p-2.5">
+          <div className="landscape-table-row flex min-h-0 flex-1 flex-wrap items-center justify-center gap-1.5 py-0.5 sm:gap-3">
             <AnimatePresence mode="popLayout">
               {me.table.map((played) => {
                 const isMagoWithoutBasic =
@@ -1693,8 +1651,8 @@ export function GameScreen({
               })}
             </AnimatePresence>
             {me.table.length === 0 && (
-              <p className="font-display text-xs font-bold tracking-wider text-white/45">
-                TOCA UNA CARTA DE TU MANO PARA BAJARLA
+              <p className="font-display text-[11px] font-bold tracking-wider text-white/45 sm:text-xs">
+                ELIGE UNA CARTA DE TU MANO Y PULSA JUGAR
               </p>
             )}
           </div>
@@ -1723,24 +1681,24 @@ export function GameScreen({
               playClick()
               setLogOpen(true)
             }}
-            className="landscape-hide flex items-center justify-between gap-2 rounded-xl border-2 border-[#0d0b0e] bg-[#1e1924]/90 px-3 py-1.5 text-left text-xs font-bold hover:bg-[#2a2332] lg:hidden"
+            className="landscape-hide flex shrink-0 items-center justify-between gap-2 rounded-xl border-2 border-[#0d0b0e] bg-[#1e1924]/90 px-2.5 py-1 text-left text-[11px] font-bold hover:bg-[#2a2332] lg:hidden"
           >
             <span className={`truncate ${latestBadge.color}`}>
               {latestBadge.icon} {latestLog.text}
             </span>
             <span className="shrink-0 font-display text-[10px] font-extrabold text-[#d5e0d9]/75">
-              Ver todo ▾
+              Ver ▾
             </span>
           </button>
         )}
           </main>
 
-          {/* Sticky Thumb-Zone Action Controls + Hand Dock */}
-          <footer className="landscape-dock sticky bottom-0 z-30 w-full rounded-t-3xl border-[3px] border-b-0 border-[#0d0b0e] bg-[#1b1721]/95 px-2.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 shadow-[0_-8px_24px_rgba(0,0,0,0.5)] backdrop-blur-sm sm:rounded-3xl sm:border-b-[3px] sm:px-4">
+          {/* Zero-Scroll Bottom Action Controls + Hand Dock */}
+          <footer className="landscape-dock z-30 w-full shrink-0 rounded-2xl border-[3px] border-[#0d0b0e] bg-[#1b1721]/95 px-2 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1.5 shadow-[0_-6px_20px_rgba(0,0,0,0.45)] backdrop-blur-sm sm:rounded-3xl sm:px-3.5 sm:pt-2">
         {/* Contextual Thumb Action Bar */}
-        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-1.5">
           {pendingPrompt ? (
-            <div className="comic-box-sm flex w-full flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#ff8c3a] px-3 py-2 text-[#0d0b0e]">
+            <div className="comic-box-sm flex w-full flex-wrap items-center justify-between gap-2 rounded-xl bg-[#ff8c3a] px-2.5 py-1.5 text-[#0d0b0e]">
               <span className="font-display text-xs font-extrabold sm:text-sm">
                 {pendingPrompt}
               </span>
@@ -1761,17 +1719,59 @@ export function GameScreen({
                   </button>
                 )}
             </div>
+          ) : selectedHandCard ? (
+            <div className="flex w-full items-center justify-between gap-1.5">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playClick()
+                    setSelectedHandUid(null)
+                  }}
+                  className="comic-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#d5e0d9] font-display text-xs font-extrabold text-[#0d0b0e]"
+                  title="Deseleccionar"
+                >
+                  ✕
+                </button>
+                <span className="truncate font-display text-xs font-extrabold text-[#ffe066] sm:text-sm">
+                  {CARD_DEFS[selectedHandCard.defId].name}
+                </span>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {canPlayFromHand && (
+                  <button
+                    type="button"
+                    onClick={playSelectedHandCard}
+                    className="comic-btn rounded-xl bg-[#64c845] px-3.5 py-1.5 font-display text-xs font-extrabold text-[#0d0b0e] sm:px-5 sm:text-sm"
+                  >
+                    ▶ Jugar
+                  </button>
+                )}
+                {canStandNow && (
+                  <button
+                    type="button"
+                    className="comic-btn rounded-xl bg-[#ff8c3a] px-3 py-1.5 font-display text-xs font-extrabold text-[#0d0b0e] sm:px-4 sm:text-sm"
+                    onClick={() => {
+                      setSelectedHandUid(null)
+                      onAction({ type: 'STAND', player: viewer })
+                    }}
+                  >
+                    ✋ Plantarse
+                  </button>
+                )}
+              </div>
+            </div>
           ) : (
             <>
-              <span className="font-display text-xs font-extrabold text-[#d5e0d9] sm:text-sm">
-                {canStandNow
-                  ? `🖐️ Tu mano (${me.hand.length}) · Baja carta o plántate`
+              <span className="truncate font-display text-[11px] font-extrabold text-[#d5e0d9] sm:text-sm">
+                {canPlayFromHand
+                  ? `🖐️ Toca una carta para verla y jugarla (${me.table.length}/${state.maxCardsPerAssault})`
                   : turnStatusText}
               </span>
               {canStandNow && (
                 <button
                   type="button"
-                  className="comic-btn rounded-xl bg-[#ff8c3a] px-4 py-1.5 font-display text-sm font-extrabold text-[#0d0b0e] sm:px-5 sm:py-2"
+                  className="comic-btn shrink-0 rounded-xl bg-[#ff8c3a] px-3.5 py-1 font-display text-xs font-extrabold text-[#0d0b0e] sm:px-5 sm:py-1.5 sm:text-sm"
                   onClick={() => onAction({ type: 'STAND', player: viewer })}
                 >
                   ✋ Plantarse
@@ -1783,10 +1783,10 @@ export function GameScreen({
 
         {/* Dual Choice Buttons right in thumb zone */}
         {state.pending?.type === 'dual' && myTurn && (
-          <div className="mb-2 grid grid-cols-2 gap-2.5">
+          <div className="mb-1.5 grid grid-cols-2 gap-2">
             <button
               type="button"
-              className="comic-btn rounded-2xl bg-[#dc382e] py-2.5 font-display text-sm font-extrabold text-white sm:text-base"
+              className="comic-btn rounded-xl bg-[#dc382e] py-2 font-display text-xs font-extrabold text-white sm:text-base"
               onClick={() =>
                 onAction({
                   type: 'CHOOSE_MODE',
@@ -1800,7 +1800,7 @@ export function GameScreen({
             </button>
             <button
               type="button"
-              className="comic-btn rounded-2xl bg-[#2b7fd4] py-2.5 font-display text-sm font-extrabold text-white sm:text-base"
+              className="comic-btn rounded-xl bg-[#2b7fd4] py-2 font-display text-xs font-extrabold text-white sm:text-base"
               onClick={() =>
                 onAction({
                   type: 'CHOOSE_MODE',
@@ -1815,30 +1815,8 @@ export function GameScreen({
           </div>
         )}
 
-        {/* Muerte Discard Picker right in thumb zone */}
-        {state.pending?.type === 'muerte' && myTurn && (
-          <div className="mb-2 flex gap-2 overflow-x-auto rounded-2xl border-2 border-[#0d0b0e] bg-[#2a2133] p-2.5 no-scrollbar">
-            {me.discard.map((card) => (
-              <CardView
-                key={card.uid}
-                defId={card.defId}
-                compact
-                selected
-                onHoverChange={(over) =>
-                  over
-                    ? setHoveredCard({ uid: card.uid, defId: card.defId })
-                    : clearCardHover(card.uid)
-                }
-                onClick={() =>
-                  onAction({ type: 'CHOOSE_DISCARD', player: viewer, uid: card.uid })
-                }
-              />
-            ))}
-          </div>
-        )}
-
-        {/* Thumb-Friendly Scrollable / Fanned Hand (mx-auto w-max prevents left clipping!) */}
-        <div className="landscape-hand-scroll no-scrollbar w-full overflow-x-auto px-2 pb-2 pt-7">
+        {/* Thumb-Friendly Scrollable / Fanned Hand (touch-pan-x prevents page scroll!) */}
+        <div className="landscape-hand-scroll no-scrollbar w-full touch-pan-x overflow-x-auto px-2 pb-1 pt-5 sm:pt-6">
           <div
             className={`mx-auto flex w-max items-end ${
               me.hand.length >= 9
@@ -1850,16 +1828,11 @@ export function GameScreen({
           >
             <AnimatePresence mode="popLayout">
               {me.hand.map((card, index) => {
-                const canPlay =
-                  myTurn &&
-                  (state.phase === 'placement' || state.phase === 'fantasma') &&
-                  !state.pending &&
-                  !me.stood &&
-                  me.table.length < state.maxCardsPerAssault
+                const isSelected = selectedHandUid === card.uid
                 const mid = (me.hand.length - 1) / 2
                 const offset = index - mid
-                const fanAngle = Math.max(-6, Math.min(6, offset * 1.5))
-                const fanY = Math.min(8, Math.abs(offset) * 1.5)
+                const fanAngle = isSelected ? 0 : Math.max(-5, Math.min(5, offset * 1.3))
+                const fanY = isSelected ? -14 : Math.min(6, Math.abs(offset) * 1.2)
 
                 const hasBasicOnTable =
                   placementStats.basicAttackCount + placementStats.basicDefenseCount > 0
@@ -1877,7 +1850,8 @@ export function GameScreen({
                   <CardView
                     key={card.uid}
                     defId={card.defId}
-                    dimmed={!canPlay}
+                    selected={isSelected}
+                    dimmed={!canPlayFromHand && !isSelected}
                     warningBadge={magoHandWarning}
                     vfx={cardVfx[card.uid] ?? null}
                     callout={cardCallouts[card.uid] ?? null}
@@ -1888,14 +1862,18 @@ export function GameScreen({
                         ? setHoveredCard({ uid: card.uid, defId: card.defId })
                         : clearCardHover(card.uid)
                     }
-                    onClick={
-                      canPlay
-                        ? () => onAction({ type: 'PLAY_CARD', player: viewer, uid: card.uid })
-                        : () => {
-                            playClick()
-                            setInspectedCard(card.defId)
+                    onDoubleClick={
+                      canPlayFromHand
+                        ? () => {
+                            setSelectedHandUid(null)
+                            onAction({ type: 'PLAY_CARD', player: viewer, uid: card.uid })
                           }
+                        : undefined
                     }
+                    onClick={() => {
+                      playClick()
+                      setSelectedHandUid((current) => (current === card.uid ? null : card.uid))
+                    }}
                   />
                 )
               })}
@@ -1953,9 +1931,156 @@ export function GameScreen({
         </aside>
       </div>
 
+      {/* Selected Hand Card Big Preview (leaves hand & Play button clickable!) */}
+      <AnimatePresence>
+        {selectedHandCard && !inspectedCard && !activeEvent && (
+          <motion.div
+            key={selectedHandCard.uid}
+            initial={{ opacity: 0, scale: 0.88, y: 14 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.9, y: 10 }}
+            transition={{ type: 'spring', stiffness: 460, damping: 26 }}
+            className="pointer-events-none fixed inset-x-0 top-12 z-40 flex justify-center px-3 sm:top-16"
+          >
+            <div className="landscape-lightbox pointer-events-auto flex flex-col items-center gap-2 rounded-3xl border-[3px] border-[#0d0b0e] bg-[#1e1924]/95 p-3 shadow-[0_18px_40px_rgba(0,0,0,0.75)] backdrop-blur-sm">
+              <CardView defId={selectedHandCard.defId} large />
+              <div className="flex max-w-[15rem] flex-col items-center gap-2 text-center">
+                <div className="stone-plaque w-full rounded-2xl px-3 py-2">
+                  <p className="font-display text-sm font-extrabold text-[#0d0b0e]">
+                    {CARD_DEFS[selectedHandCard.defId].name}
+                  </p>
+                  <p className="mt-0.5 text-xs font-bold text-[#26202a]">
+                    {CARD_DEFS[selectedHandCard.defId].blurb}
+                  </p>
+                </div>
+                <div className="flex w-full items-center gap-2">
+                  {canPlayFromHand && (
+                    <button
+                      type="button"
+                      onClick={playSelectedHandCard}
+                      className="comic-btn flex-1 rounded-xl bg-[#64c845] px-4 py-2 font-display text-sm font-extrabold text-[#0d0b0e]"
+                    >
+                      ▶ Jugar carta
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playClick()
+                      setSelectedHandUid(null)
+                    }}
+                    className="comic-btn rounded-xl bg-[#d5e0d9] px-3 py-2 font-display text-xs font-extrabold text-[#0d0b0e]"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Floating Assault Summary & Continue CTA (never overflows 100dvh!) */}
+      <AnimatePresence>
+        {state.phase === 'combat' &&
+          state.lastCombat &&
+          combatFinished &&
+          (state.mode === 'local' || viewer === 0) && (
+            <motion.div
+              initial={{ opacity: 0, y: 12, scale: 0.94 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 8 }}
+              transition={{ type: 'spring', stiffness: 380, damping: 24 }}
+              className="fixed inset-x-3 top-1/2 z-40 mx-auto max-w-md -translate-y-1/2"
+            >
+              <div className="stone-plaque flex flex-col gap-3 rounded-3xl p-4 shadow-[0_20px_50px_rgba(0,0,0,0.75)]">
+                <div className="space-y-1 text-xs font-extrabold sm:text-sm">
+                  <p className="font-display text-base font-extrabold text-[#8345bd]">
+                    Resultado del asalto
+                  </p>
+                  <p>
+                    {foe.name}: {state.lastCombat.sides[rival].livesBefore} →{' '}
+                    <strong>{state.lastCombat.sides[rival].livesAfter} ❤️</strong>
+                    {state.lastCombat.sides[rival].damageTaken > 0 && (
+                      <span className="ml-1.5 text-[#dc382e]">
+                        (-{state.lastCombat.sides[rival].damageTaken} daño)
+                      </span>
+                    )}
+                    {state.lastCombat.sides[rival].hadaHeals > 0 && (
+                      <span className="ml-1.5 text-[#228c3a]">
+                        (+{state.lastCombat.sides[rival].hadaHeals} Hada)
+                      </span>
+                    )}
+                  </p>
+                  <p>
+                    {me.name}: {state.lastCombat.sides[viewer].livesBefore} →{' '}
+                    <strong>{state.lastCombat.sides[viewer].livesAfter} ❤️</strong>
+                    {state.lastCombat.sides[viewer].damageTaken > 0 && (
+                      <span className="ml-1.5 text-[#dc382e]">
+                        (-{state.lastCombat.sides[viewer].damageTaken} daño)
+                      </span>
+                    )}
+                    {state.lastCombat.sides[viewer].hadaHeals > 0 && (
+                      <span className="ml-1.5 text-[#228c3a]">
+                        (+{state.lastCombat.sides[viewer].hadaHeals} Hada)
+                      </span>
+                    )}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="comic-btn w-full rounded-2xl bg-[#dc382e] px-5 py-2.5 font-display text-base font-extrabold text-white"
+                  onClick={() => {
+                    playClick()
+                    onAction({ type: 'CONFIRM_COMBAT' })
+                  }}
+                >
+                  Continuar →
+                </button>
+              </div>
+            </motion.div>
+          )}
+      </AnimatePresence>
+
+      {/* Floating Muerte Discard Picker (never overflows 100dvh!) */}
+      <AnimatePresence>
+        {state.pending?.type === 'muerte' && myTurn && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.94, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.94 }}
+            className="fixed inset-x-3 top-1/2 z-40 mx-auto max-w-lg -translate-y-1/2"
+          >
+            <div className="stone-plaque rounded-3xl p-4 shadow-[0_20px_50px_rgba(0,0,0,0.75)]">
+              <p className="font-display text-sm font-extrabold text-[#8345bd] sm:text-base">
+                💀 Muerte: elige una carta de tu descarte para jugarla
+              </p>
+              <div className="no-scrollbar mt-3 flex gap-2.5 overflow-x-auto pb-1 pt-2">
+                {me.discard.map((card) => (
+                  <CardView
+                    key={card.uid}
+                    defId={card.defId}
+                    compact
+                    selected
+                    onHoverChange={(over) =>
+                      over
+                        ? setHoveredCard({ uid: card.uid, defId: card.defId })
+                        : clearCardHover(card.uid)
+                    }
+                    onClick={() =>
+                      onAction({ type: 'CHOOSE_DISCARD', player: viewer, uid: card.uid })
+                    }
+                  />
+                ))}
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Balatro-style Floating Hover Card Magnifier (mouse hover, non-blocking!) */}
       <AnimatePresence>
-        {hoveredCard && !inspectedCard && (
+        {hoveredCard && !inspectedCard && !selectedHandCard && (
           <motion.div
             key={hoveredCard.uid}
             initial={{ opacity: 0, scale: 0.88, y: 12, rotate: -3 }}
