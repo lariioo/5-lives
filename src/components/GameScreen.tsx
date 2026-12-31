@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { CARD_DEFS, cardName } from '../engine/catalog.ts'
 import { cardAttack, cardDefense, rawCombatPreview } from '../engine/combat.ts'
 import { getLegalTargets } from '../engine/game.ts'
-import type { CardId, GameAction, GameState, PlayedCard, PlayerId } from '../engine/types.ts'
+import type { CardId, DualMode, GameAction, GameState, PlayedCard, PlayerId } from '../engine/types.ts'
 import {
   isSoundMuted,
   playBlock,
@@ -320,6 +320,13 @@ export function GameScreen({
   const [discardOwner, setDiscardOwner] = useState<PlayerId | null>(null)
   const [logOpen, setLogOpen] = useState(false)
   const [inspectedCard, setInspectedCard] = useState<CardId | null>(null)
+  const [hoveredCard, setHoveredCard] = useState<{
+    uid: string
+    defId: CardId
+    magoBonus?: number
+    dualMode?: DualMode | null
+    blocked?: boolean
+  } | null>(null)
   const [muted, setMuted] = useState(() => isSoundMuted())
   const shakeControls = useAnimationControls()
   const [flashTone, setFlashTone] = useState<'damage' | 'fire' | 'heal' | 'deflect' | null>(null)
@@ -451,6 +458,15 @@ export function GameScreen({
       })
     }, 1500)
   }, [])
+
+  const clearCardHover = useCallback((uid: string) => {
+    setHoveredCard((current) => (current?.uid === uid ? null : current))
+  }, [])
+
+  // Clear hover preview whenever game state updates so played/removed cards never linger
+  useEffect(() => {
+    setHoveredCard(null)
+  }, [state])
 
   // Pause Bot while sequential spotlight is playing
   useEffect(() => {
@@ -1394,6 +1410,11 @@ export function GameScreen({
                   key={card.uid}
                   defId={card.defId}
                   compact
+                  onHoverChange={(over) =>
+                    over
+                      ? setHoveredCard({ uid: card.uid, defId: card.defId })
+                      : clearCardHover(card.uid)
+                  }
                   onClick={() => setInspectedCard(card.defId)}
                 />
               ))}
@@ -1417,6 +1438,17 @@ export function GameScreen({
                     callout={cardCallouts[played.card.uid] ?? null}
                     sourceActive={sourceUid === played.card.uid}
                     selected={isTarget}
+                    onHoverChange={(over) =>
+                      over && isVisible
+                        ? setHoveredCard({
+                            uid: played.card.uid,
+                            defId: played.card.defId,
+                            magoBonus: played.magoBonus,
+                            dualMode: played.dualMode,
+                            blocked: played.blocked,
+                          })
+                        : clearCardHover(played.card.uid)
+                    }
                     onClick={
                       isTarget
                         ? () =>
@@ -1623,7 +1655,6 @@ export function GameScreen({
                     key={played.card.uid}
                     defId={played.card.defId}
                     faceUp
-                    hiddenFromRival={placing && !played.faceUp && !vidente}
                     warningBadge={isMagoWithoutBasic ? '⚠️ Sin básica' : null}
                     compact
                     magoBonus={played.magoBonus}
@@ -1633,6 +1664,17 @@ export function GameScreen({
                     callout={cardCallouts[played.card.uid] ?? null}
                     sourceActive={sourceUid === played.card.uid}
                     selected={isTarget}
+                    onHoverChange={(over) =>
+                      over
+                        ? setHoveredCard({
+                            uid: played.card.uid,
+                            defId: played.card.defId,
+                            magoBonus: played.magoBonus,
+                            dualMode: played.dualMode,
+                            blocked: played.blocked,
+                          })
+                        : clearCardHover(played.card.uid)
+                    }
                     onClick={
                       isTarget
                         ? () =>
@@ -1782,6 +1824,11 @@ export function GameScreen({
                 defId={card.defId}
                 compact
                 selected
+                onHoverChange={(over) =>
+                  over
+                    ? setHoveredCard({ uid: card.uid, defId: card.defId })
+                    : clearCardHover(card.uid)
+                }
                 onClick={() =>
                   onAction({ type: 'CHOOSE_DISCARD', player: viewer, uid: card.uid })
                 }
@@ -1836,6 +1883,11 @@ export function GameScreen({
                     callout={cardCallouts[card.uid] ?? null}
                     fanAngle={fanAngle}
                     fanY={fanY}
+                    onHoverChange={(over) =>
+                      over
+                        ? setHoveredCard({ uid: card.uid, defId: card.defId })
+                        : clearCardHover(card.uid)
+                    }
                     onClick={
                       canPlay
                         ? () => onAction({ type: 'PLAY_CARD', player: viewer, uid: card.uid })
@@ -1895,13 +1947,53 @@ export function GameScreen({
               <li>6. ⚔️ Daño → 🧚 Hada (+1 ❤️)</li>
             </ol>
             <p className="mt-2 rounded-lg bg-[#0d0b0e]/10 px-2 py-1 text-[11px] font-extrabold text-[#0d0b0e]">
-              💡 Toca cualquier carta en mesa para verla en grande.
+              💡 Pasa el ratón por cualquier carta para verla en grande.
             </p>
           </div>
         </aside>
       </div>
 
-      {/* Card Zoom Lightbox (tap any card to admire & read clearly on mobile!) */}
+      {/* Balatro-style Floating Hover Card Magnifier (mouse hover, non-blocking!) */}
+      <AnimatePresence>
+        {hoveredCard && !inspectedCard && (
+          <motion.div
+            key={hoveredCard.uid}
+            initial={{ opacity: 0, scale: 0.88, y: 12, rotate: -3 }}
+            animate={{ opacity: 1, scale: 1, y: 0, rotate: -1 }}
+            exit={{ opacity: 0, scale: 0.9, y: 8 }}
+            transition={{ type: 'spring', stiffness: 480, damping: 26 }}
+            className="pointer-events-none fixed right-4 top-16 z-50 hidden flex-col items-center gap-2 sm:flex"
+          >
+            <CardView
+              defId={hoveredCard.defId}
+              large
+              magoBonus={hoveredCard.magoBonus}
+              dualMode={hoveredCard.dualMode}
+              blocked={hoveredCard.blocked}
+            />
+            <div className="stone-plaque w-56 rounded-2xl px-3.5 py-2 text-center sm:w-64">
+              <p className="font-display text-sm font-extrabold text-[#0d0b0e]">
+                {CARD_DEFS[hoveredCard.defId].name}
+              </p>
+              <p className="mt-0.5 text-xs font-bold text-[#26202a]">
+                {CARD_DEFS[hoveredCard.defId].blurb}
+              </p>
+              {hoveredCard.magoBonus ? (
+                <p className="mt-1 text-[11px] font-extrabold text-[#b45309]">
+                  ✨ Potenciada +{hoveredCard.magoBonus} por Mago
+                </p>
+              ) : null}
+              {hoveredCard.blocked ? (
+                <p className="mt-1 text-[11px] font-extrabold text-[#dc382e]">
+                  ☠️ Ataque bloqueado por Esqueleto
+                </p>
+              ) : null}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Card Zoom Lightbox (tap fallback on touch/mobile!) */}
       <AnimatePresence>
         {inspectedCard && (
           <div

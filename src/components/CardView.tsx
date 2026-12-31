@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { useState, type MouseEvent } from 'react'
+import { useState, type MouseEvent, type PointerEvent } from 'react'
 import { CARD_DEFS } from '../engine/catalog.ts'
 import type { CardId, DualMode } from '../engine/types.ts'
 import { useCardArt } from '../utils/cardArt.ts'
@@ -42,13 +42,13 @@ interface CardViewProps {
   magoBonus?: number
   dualMode?: DualMode | null
   blocked?: boolean
-  hiddenFromRival?: boolean
   warningBadge?: string | null
   vfx?: CardVfxKind | null
   callout?: CardCallout | null
   fanAngle?: number
   fanY?: number
   layoutId?: string
+  onHoverChange?: (hovering: boolean) => void
   onClick?: () => void
 }
 
@@ -122,13 +122,13 @@ export function CardView({
   magoBonus = 0,
   dualMode = null,
   blocked = false,
-  hiddenFromRival = false,
   warningBadge = null,
   vfx = null,
   callout = null,
   fanAngle = 0,
   fanY = 0,
   layoutId,
+  onHoverChange,
   onClick,
 }: CardViewProps) {
   const frontArt = useCardArt(defId ?? 'back')
@@ -170,6 +170,18 @@ export function CardView({
     setTilt({ rx: 0, ry: 0, gx: 50, gy: 50, hovering: false })
   }
 
+  const handlePointerEnter = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse' && faceUp && def) {
+      onHoverChange?.(true)
+    }
+  }
+
+  const handlePointerLeave = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse') {
+      onHoverChange?.(false)
+    }
+  }
+
   const vfxAnimate =
     vfx === 'attack'
       ? { scale: [1, 1.18, 1.05], rotate: [fanAngle, fanAngle - 7, fanAngle + 5, fanAngle], y: [fanY, fanY - 16, fanY - 3] }
@@ -186,7 +198,11 @@ export function CardView({
               }
 
   return (
-    <div className="card-perspective relative shrink-0 overflow-visible">
+    <div
+      className="card-perspective relative shrink-0 overflow-visible"
+      onPointerEnter={handlePointerEnter}
+      onPointerLeave={handlePointerLeave}
+    >
       {/* Floating Balatro-style comic callout chip */}
       <AnimatePresence>
         {callout && (
@@ -318,12 +334,6 @@ export function CardView({
                     >
                       +{magoBonus} ✨
                     </motion.span>
-                  )}
-
-                  {hiddenFromRival && !blocked && (
-                    <span className="pointer-events-none absolute left-1 top-1 z-20 rounded-md border-[1.5px] border-[#0d0b0e] bg-[#3f93d6] px-1.5 py-0.5 font-display text-[8.5px] font-extrabold leading-none text-white shadow-[1.5px_1.5px_0_#0d0b0e] sm:text-[9.5px]">
-                      🙈 Oculta
-                    </span>
                   )}
 
                   {warningBadge && !blocked && (
