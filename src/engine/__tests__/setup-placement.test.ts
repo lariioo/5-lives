@@ -67,4 +67,32 @@ describe('Colocación', () => {
     expect(state.players[1].deck).toHaveLength(1)
     expect(state.players[1].hand.map((c) => c.defId)).toEqual(['robot', 'calamar', 'rata'])
   })
+
+  it('permite jugar varias cartas marcadas de golpe hasta el límite de 4 y seguir añadiendo después', () => {
+    let state = startGame(
+      createScenario({
+        initiative: 0,
+        start: 'placement',
+        players: [
+          { hand: ['pajaro', 'lobo', 'oso', 'dragon', 'hada'], lives: 5 },
+          { hand: ['robot', 'dinosaurio'], lives: 5 },
+        ],
+      }),
+    )
+
+    const firstBatch = state.players[0].hand.slice(0, 2).map((c) => c.uid)
+    state = applyAction(state, { type: 'PLAY_CARDS', player: 0, uids: firstBatch })
+    expect(state.players[0].table).toHaveLength(2)
+    expect(state.players[0].stood).toBe(false)
+    expect(state.currentPlayer).toBe(1)
+
+    // Rival se planta y el jugador 0 puede añadir 2 cartas más hasta llegar al límite de 4
+    state = applyAction(state, { type: 'STAND', player: 1 })
+    expect(state.currentPlayer).toBe(0)
+
+    const secondBatch = state.players[0].hand.slice(0, 2).map((c) => c.uid)
+    state = applyAction(state, { type: 'PLAY_CARDS', player: 0, uids: secondBatch })
+    expect(state.players[0].table).toHaveLength(4)
+    expect(state.players[0].stood).toBe(true)
+  })
 })

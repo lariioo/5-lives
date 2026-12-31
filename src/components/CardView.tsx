@@ -42,6 +42,7 @@ interface CardViewProps {
   magoBonus?: number
   dualMode?: DualMode | null
   blocked?: boolean
+  selectionOrder?: number | null
   warningBadge?: string | null
   vfx?: CardVfxKind | null
   callout?: CardCallout | null
@@ -123,6 +124,7 @@ export function CardView({
   magoBonus = 0,
   dualMode = null,
   blocked = false,
+  selectionOrder = null,
   warningBadge = null,
   vfx = null,
   callout = null,
@@ -328,6 +330,17 @@ export function CardView({
                   />
 
                   {/* Dynamic runtime stickers ONLY (never duplicate printed title/blurb!) */}
+                  {selectionOrder !== null && (
+                    <motion.span
+                      initial={{ scale: 0, rotate: -15 }}
+                      animate={{ scale: 1, rotate: -6 }}
+                      transition={{ type: 'spring', stiffness: 520, damping: 16 }}
+                      className="absolute left-1 top-1 z-20 flex h-5 min-w-5 items-center justify-center rounded-lg border-2 border-[#0d0b0e] bg-[#64c845] px-1 font-display text-[10px] font-extrabold leading-none text-[#0d0b0e] shadow-[2px_2px_0_#0d0b0e]"
+                    >
+                      #{selectionOrder}
+                    </motion.span>
+                  )}
+
                   {magoBonus > 0 && (
                     <motion.span
                       initial={{ scale: 0, rotate: -15 }}

@@ -622,6 +622,56 @@ function applyMutable(state: GameState, action: GameAction): void {
     return
   }
 
+  if (action.type === 'PLAY_CARDS') {
+    if ((state.phase !== 'placement' && state.phase !== 'fantasma') || state.pending) return
+    if (action.player !== state.currentPlayer) return
+    const player = state.players[action.player]
+    const uniqueUids = Array.from(new Set(action.uids))
+    if (
+      player.stood ||
+      uniqueUids.length === 0 ||
+      player.table.length + uniqueUids.length > state.maxCardsPerAssault
+    ) {
+      return
+    }
+    if (!uniqueUids.every((uid) => player.hand.some((card) => card.uid === uid))) return
+
+    let fantasmaUid: string | null = null
+    let faceDownCount = 0
+
+    for (const uid of uniqueUids) {
+      const index = player.hand.findIndex((card) => card.uid === uid)
+      if (index < 0) continue
+      const [card] = player.hand.splice(index, 1)
+      const faceUp = card.defId === 'fantasma'
+      player.table.push(playedFrom(card, action.player, faceUp))
+      if (faceUp) {
+        fantasmaUid = card.uid
+      } else {
+        faceDownCount += 1
+      }
+    }
+
+    if (faceDownCount > 0) {
+      log(
+        state,
+        `${pname(state, action.player)} baja ${faceDownCount} ${faceDownCount === 1 ? 'carta' : 'cartas'} boca abajo.`,
+      )
+    }
+    if (fantasmaUid) {
+      log(state, `${pname(state, action.player)} juega Fantasma boca arriba.`)
+      const hidden = state.players[otherPlayer(action.player)].table.filter((c) => !c.faceUp)
+      if (hidden.length > 0) {
+        setPending(state, 'fantasma', action.player, fantasmaUid, false)
+        return
+      }
+      log(state, 'Fantasma no encuentra cartas rivales boca abajo.')
+    }
+
+    nextPlacementPlayer(state)
+    return
+  }
+
   if (action.type === 'STAND') {
     if ((state.phase !== 'placement' && state.phase !== 'fantasma') || state.pending) return
     if (action.player !== state.currentPlayer) return

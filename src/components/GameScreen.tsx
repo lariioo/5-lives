@@ -320,7 +320,8 @@ export function GameScreen({
   const [discardOwner, setDiscardOwner] = useState<PlayerId | null>(null)
   const [logOpen, setLogOpen] = useState(false)
   const [inspectedCard, setInspectedCard] = useState<CardId | null>(null)
-  const [selectedHandUid, setSelectedHandUid] = useState<string | null>(null)
+  const [selectedHandUids, setSelectedHandUids] = useState<string[]>([])
+  const [previewHandUid, setPreviewHandUid] = useState<string | null>(null)
   const [hoveredCard, setHoveredCard] = useState<{
     uid: string
     defId: CardId
@@ -368,10 +369,38 @@ export function GameScreen({
   const stageIdx = phaseStageIndex(state)
   const spotlightBusy = activeEvent !== null || eventQueue.length > 0
 
-  const placementStats = useMemo(
-    () => computePlacementStats(me.table, me.hand, state.maxCardsPerAssault),
-    [me.table, me.hand, state.maxCardsPerAssault],
+  const remainingSlots = Math.max(0, state.maxCardsPerAssault - me.table.length)
+
+  const selectedHandCards = useMemo(
+    () =>
+      selectedHandUids
+        .map((uid) => me.hand.find((c) => c.uid === uid))
+        .filter((c): c is NonNullable<typeof c> => Boolean(c)),
+    [me.hand, selectedHandUids],
   )
+
+  const previewHandCard = useMemo(
+    () => (previewHandUid ? me.hand.find((c) => c.uid === previewHandUid) ?? null : null),
+    [me.hand, previewHandUid],
+  )
+
+  const placementStats = useMemo(() => {
+    const projectedTable: PlayedCard[] = [
+      ...me.table,
+      ...selectedHandCards.map((card) => ({
+        card,
+        controller: viewer,
+        faceUp: true,
+        magoBonus: 0,
+        dualMode: null,
+        blocked: false,
+        resolved: false,
+      })),
+    ]
+    const selectedSet = new Set(selectedHandUids)
+    const remainingHand = me.hand.filter((c) => !selectedSet.has(c.uid))
+    return computePlacementStats(projectedTable, remainingHand, state.maxCardsPerAssault)
+  }, [me.table, me.hand, selectedHandCards, selectedHandUids, viewer, state.maxCardsPerAssault])
 
   const nextId = () => {
     seqRef.current += 1
@@ -464,12 +493,15 @@ export function GameScreen({
     setHoveredCard((current) => (current?.uid === uid ? null : current))
   }, [])
 
-  // Clear hover preview & hand selection whenever game state updates
+  // Clear hover preview & prune hand selection whenever game state updates
   useEffect(() => {
     setHoveredCard(null)
-    setSelectedHandUid((current) =>
-      current && state.players[viewer].hand.some((c) => c.uid === current) ? current : null,
+    const handUids = new Set(state.players[viewer].hand.map((c) => c.uid))
+    const slots = Math.max(0, state.maxCardsPerAssault - state.players[viewer].table.length)
+    setSelectedHandUids((current) =>
+      current.filter((uid) => handUids.has(uid)).slice(0, slots),
     )
+    setPreviewHandUid((current) => (current && handUids.has(current) ? current : null))
   }, [state, viewer])
 
   // Pause Bot while sequential spotlight is playing
@@ -1177,19 +1209,56 @@ export function GameScreen({
     !state.pending &&
     !me.stood
 
-  const canPlayFromHand =
-    canStandNow && me.table.length < state.maxCardsPerAssault
+  const canPlayFromHand = canStandNow && remainingSlots > 0
 
-  const selectedHandCard = useMemo(
-    () => (selectedHandUid ? me.hand.find((c) => c.uid === selectedHandUid) ?? null : null),
-    [me.hand, selectedHandUid],
+  const toggleHandCard = useCallback(
+    (uid: string) => {
+      if (!canPlayFromHand) {
+        const card = me.hand.find((c) => c.uid === uid)
+        if (card) {
+          playClick()
+          setInspectedCard(card.defId)
+        }
+        return
+      }
+      if (selectedHandUids.includes(uid)) {
+        playClick()
+        const next = selectedHandUids.filter((id) => id !== uid)
+        setSelectedHandUids(next)
+        setPreviewHandUid((curr) => (curr === uid ? (next[next.length - 1] ?? null) : curr))
+        return
+      }
+      if (selectedHandUids.length >= remainingSlots) {
+        playClick()
+        setPreviewHandUid(uid)
+        showToast(
+          `Máximo ${state.maxCardsPerAssault} cartas por asalto (${me.table.length} en mesa + ${selectedHandUids.length} marcadas)`,
+          'gold',
+          1500,
+        )
+        return
+      }
+      playScoreTick(selectedHandUids.length, 'special')
+      setSelectedHandUids([...selectedHandUids, uid])
+      setPreviewHandUid(uid)
+    },
+    [
+      canPlayFromHand,
+      me.hand,
+      me.table.length,
+      remainingSlots,
+      selectedHandUids,
+      showToast,
+      state.maxCardsPerAssault,
+    ],
   )
 
-  const playSelectedHandCard = useCallback(() => {
-    if (!selectedHandCard || !canPlayFromHand) return
-    onAction({ type: 'PLAY_CARD', player: viewer, uid: selectedHandCard.uid })
-    setSelectedHandUid(null)
-  }, [selectedHandCard, canPlayFromHand, onAction, viewer])
+  const playSelectedHandCards = useCallback(() => {
+    if (selectedHandUids.length === 0 || !canPlayFromHand) return
+    onAction({ type: 'PLAY_CARDS', player: viewer, uids: selectedHandUids })
+    setSelectedHandUids([])
+    setPreviewHandUid(null)
+  }, [selectedHandUids, canPlayFromHand, onAction, viewer])
 
   return (
     <motion.div
@@ -1533,7 +1602,9 @@ export function GameScreen({
           <div className="comic-box-sm landscape-span-2 landscape-order-3 flex shrink-0 flex-wrap items-center justify-between gap-1.5 rounded-2xl bg-[#26202a] px-2.5 py-1.5">
             <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
               <span className="font-display text-[11px] font-extrabold tracking-wide text-[#d5e0d9] sm:text-xs">
-                TU MESA ({me.table.length}/{state.maxCardsPerAssault})
+                TU MESA ({me.table.length}
+                {selectedHandUids.length > 0 ? `+${selectedHandUids.length}` : ''}/
+                {state.maxCardsPerAssault})
               </span>
               <motion.span
                 key={`my-atk-${placementStats.minAtk}-${placementStats.maxAtk}`}
@@ -1719,32 +1790,34 @@ export function GameScreen({
                   </button>
                 )}
             </div>
-          ) : selectedHandCard ? (
+          ) : selectedHandUids.length > 0 ? (
             <div className="flex w-full items-center justify-between gap-1.5">
               <div className="flex min-w-0 items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => {
                     playClick()
-                    setSelectedHandUid(null)
+                    setSelectedHandUids([])
+                    setPreviewHandUid(null)
                   }}
                   className="comic-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#d5e0d9] font-display text-xs font-extrabold text-[#0d0b0e]"
-                  title="Deseleccionar"
+                  title="Desmarcar todas"
                 >
                   ✕
                 </button>
                 <span className="truncate font-display text-xs font-extrabold text-[#ffe066] sm:text-sm">
-                  {CARD_DEFS[selectedHandCard.defId].name}
+                  {selectedHandUids.length}/{remainingSlots}{' '}
+                  {selectedHandUids.length === 1 ? 'marcada' : 'marcadas'}
                 </span>
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
                 {canPlayFromHand && (
                   <button
                     type="button"
-                    onClick={playSelectedHandCard}
+                    onClick={playSelectedHandCards}
                     className="comic-btn rounded-xl bg-[#64c845] px-3.5 py-1.5 font-display text-xs font-extrabold text-[#0d0b0e] sm:px-5 sm:text-sm"
                   >
-                    ▶ Jugar
+                    ▶ Jugar ({selectedHandUids.length})
                   </button>
                 )}
                 {canStandNow && (
@@ -1752,7 +1825,8 @@ export function GameScreen({
                     type="button"
                     className="comic-btn rounded-xl bg-[#ff8c3a] px-3 py-1.5 font-display text-xs font-extrabold text-[#0d0b0e] sm:px-4 sm:text-sm"
                     onClick={() => {
-                      setSelectedHandUid(null)
+                      setSelectedHandUids([])
+                      setPreviewHandUid(null)
                       onAction({ type: 'STAND', player: viewer })
                     }}
                   >
@@ -1765,7 +1839,7 @@ export function GameScreen({
             <>
               <span className="truncate font-display text-[11px] font-extrabold text-[#d5e0d9] sm:text-sm">
                 {canPlayFromHand
-                  ? `🖐️ Toca una carta para verla y jugarla (${me.table.length}/${state.maxCardsPerAssault})`
+                  ? `🖐️ Marca hasta ${remainingSlots} ${remainingSlots === 1 ? 'carta' : 'cartas'} (${me.table.length}/${state.maxCardsPerAssault})`
                   : turnStatusText}
               </span>
               {canStandNow && (
@@ -1828,16 +1902,18 @@ export function GameScreen({
           >
             <AnimatePresence mode="popLayout">
               {me.hand.map((card, index) => {
-                const isSelected = selectedHandUid === card.uid
+                const selectionIndex = selectedHandUids.indexOf(card.uid)
+                const isSelected = selectionIndex >= 0
                 const mid = (me.hand.length - 1) / 2
                 const offset = index - mid
                 const fanAngle = isSelected ? 0 : Math.max(-5, Math.min(5, offset * 1.3))
-                const fanY = isSelected ? -14 : Math.min(6, Math.abs(offset) * 1.2)
+                const fanY = isSelected ? -16 : Math.min(6, Math.abs(offset) * 1.2)
 
                 const hasBasicOnTable =
                   placementStats.basicAttackCount + placementStats.basicDefenseCount > 0
                 const hasBasicInHand = me.hand.some((c) => CARD_DEFS[c.defId].basic)
-                const slotsLeftAfterMago = state.maxCardsPerAssault - me.table.length - 1
+                const slotsLeftAfterMago =
+                  remainingSlots - selectedHandUids.length - (isSelected ? 0 : 1)
                 const magoHandWarning =
                   card.defId === 'mago' &&
                   placing &&
@@ -1851,6 +1927,7 @@ export function GameScreen({
                     key={card.uid}
                     defId={card.defId}
                     selected={isSelected}
+                    selectionOrder={isSelected ? selectionIndex + 1 : null}
                     dimmed={!canPlayFromHand && !isSelected}
                     warningBadge={magoHandWarning}
                     vfx={cardVfx[card.uid] ?? null}
@@ -1862,18 +1939,7 @@ export function GameScreen({
                         ? setHoveredCard({ uid: card.uid, defId: card.defId })
                         : clearCardHover(card.uid)
                     }
-                    onDoubleClick={
-                      canPlayFromHand
-                        ? () => {
-                            setSelectedHandUid(null)
-                            onAction({ type: 'PLAY_CARD', player: viewer, uid: card.uid })
-                          }
-                        : undefined
-                    }
-                    onClick={() => {
-                      playClick()
-                      setSelectedHandUid((current) => (current === card.uid ? null : card.uid))
-                    }}
+                    onClick={() => toggleHandCard(card.uid)}
                   />
                 )
               })}
@@ -1931,50 +1997,43 @@ export function GameScreen({
         </aside>
       </div>
 
-      {/* Selected Hand Card Big Preview (leaves hand & Play button clickable!) */}
+      {/* Non-blocking Mobile Preview of last-tapped hand card (lets you keep marking more cards!) */}
       <AnimatePresence>
-        {selectedHandCard && !inspectedCard && !activeEvent && (
+        {previewHandCard && !hoveredCard && !inspectedCard && !activeEvent && (
           <motion.div
-            key={selectedHandCard.uid}
-            initial={{ opacity: 0, scale: 0.88, y: 14 }}
+            key={previewHandCard.uid}
+            initial={{ opacity: 0, scale: 0.9, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.9, y: 10 }}
+            exit={{ opacity: 0, scale: 0.92, y: 6 }}
             transition={{ type: 'spring', stiffness: 460, damping: 26 }}
-            className="pointer-events-none fixed inset-x-0 top-12 z-40 flex justify-center px-3 sm:top-16"
+            className="pointer-events-none fixed inset-x-0 top-12 z-40 flex justify-center px-3 sm:hidden"
           >
-            <div className="landscape-lightbox pointer-events-auto flex flex-col items-center gap-2 rounded-3xl border-[3px] border-[#0d0b0e] bg-[#1e1924]/95 p-3 shadow-[0_18px_40px_rgba(0,0,0,0.75)] backdrop-blur-sm">
-              <CardView defId={selectedHandCard.defId} large />
-              <div className="flex max-w-[15rem] flex-col items-center gap-2 text-center">
-                <div className="stone-plaque w-full rounded-2xl px-3 py-2">
-                  <p className="font-display text-sm font-extrabold text-[#0d0b0e]">
-                    {CARD_DEFS[selectedHandCard.defId].name}
-                  </p>
-                  <p className="mt-0.5 text-xs font-bold text-[#26202a]">
-                    {CARD_DEFS[selectedHandCard.defId].blurb}
-                  </p>
-                </div>
-                <div className="flex w-full items-center gap-2">
-                  {canPlayFromHand && (
-                    <button
-                      type="button"
-                      onClick={playSelectedHandCard}
-                      className="comic-btn flex-1 rounded-xl bg-[#64c845] px-4 py-2 font-display text-sm font-extrabold text-[#0d0b0e]"
-                    >
-                      ▶ Jugar carta
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playClick()
-                      setSelectedHandUid(null)
-                    }}
-                    className="comic-btn rounded-xl bg-[#d5e0d9] px-3 py-2 font-display text-xs font-extrabold text-[#0d0b0e]"
-                  >
-                    ✕
-                  </button>
-                </div>
+            <div className="pointer-events-auto flex items-center gap-2.5 rounded-2xl border-[3px] border-[#0d0b0e] bg-[#1e1924]/95 p-2 shadow-[0_14px_32px_rgba(0,0,0,0.75)] backdrop-blur-sm">
+              <div
+                onClick={() => setInspectedCard(previewHandCard.defId)}
+                className="cursor-pointer"
+              >
+                <CardView defId={previewHandCard.defId} compact />
               </div>
+              <div className="min-w-0 max-w-[11rem] text-left">
+                <p className="font-display text-xs font-extrabold text-[#ffe066]">
+                  {CARD_DEFS[previewHandCard.defId].name}
+                </p>
+                <p className="mt-0.5 text-[11px] font-bold leading-snug text-[#e8f0eb]">
+                  {CARD_DEFS[previewHandCard.defId].blurb}
+                </p>
+                <p className="mt-1 text-[10px] font-bold text-[#d5e0d9]/70">
+                  Toca la carta para zoom
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewHandUid(null)}
+                className="comic-btn self-start rounded-lg bg-[#d5e0d9] px-2 py-0.5 font-display text-[10px] font-extrabold text-[#0d0b0e]"
+                title="Ocultar vista previa"
+              >
+                ✕
+              </button>
             </div>
           </motion.div>
         )}
@@ -2080,7 +2139,7 @@ export function GameScreen({
 
       {/* Balatro-style Floating Hover Card Magnifier (mouse hover, non-blocking!) */}
       <AnimatePresence>
-        {hoveredCard && !inspectedCard && !selectedHandCard && (
+        {hoveredCard && !inspectedCard && (
           <motion.div
             key={hoveredCard.uid}
             initial={{ opacity: 0, scale: 0.88, y: 12, rotate: -3 }}

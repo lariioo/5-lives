@@ -159,6 +159,7 @@ export interface GameState {
 
 export type GameAction =
   | { type: 'PLAY_CARD'; player: PlayerId; uid: string }
+  | { type: 'PLAY_CARDS'; player: PlayerId; uids: string[] }
   | { type: 'STAND'; player: PlayerId }
   | { type: 'CHOOSE_TARGET'; player: PlayerId; uid: string }
   | { type: 'CHOOSE_DISCARD'; player: PlayerId; uid: string }
