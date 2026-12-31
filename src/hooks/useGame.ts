@@ -23,6 +23,7 @@ function needsPrivacy(state: GameState): boolean {
 export function useGame() {
   const [state, setState] = useState<GameState | null>(null)
   const [privacyFor, setPrivacyFor] = useState<PlayerId | null>(null)
+  const [botPaused, setBotPaused] = useState(false)
   const stateRef = useRef<GameState | null>(null)
   stateRef.current = state
 
@@ -47,6 +48,7 @@ export function useGame() {
       stateRef.current = game
       setState(game)
       setPrivacyFor(mode === 'local' ? game.currentPlayer : null)
+      setBotPaused(false)
     },
     [],
   )
@@ -55,20 +57,22 @@ export function useGame() {
     stateRef.current = null
     setState(null)
     setPrivacyFor(null)
+    setBotPaused(false)
   }, [])
 
   const acting = state ? getActingPlayer(state) : null
 
   useEffect(() => {
     if (!state || state.mode !== 'bot') return
-    if (acting !== 1) return
+    if (acting !== 1 || botPaused) return
     const action = chooseBotAction(state, 1)
     if (!action) return
+    const delay = state.phase === 'placement' ? 850 : 1050
     const timer = window.setTimeout(() => {
       dispatch(action)
-    }, 650)
+    }, delay)
     return () => window.clearTimeout(timer)
-  }, [state, acting, dispatch])
+  }, [state, acting, botPaused, dispatch])
 
   const human = useMemo<PlayerId>(() => {
     if (!state) return 0
@@ -85,5 +89,6 @@ export function useGame() {
     privacyFor,
     confirmPrivacy: () => setPrivacyFor(null),
     human,
+    setBotPaused,
   }
 }

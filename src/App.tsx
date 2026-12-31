@@ -34,6 +34,7 @@ export default function App() {
           onConfirmPrivacy={game.confirmPrivacy}
           onRules={() => setRules(true)}
           onOpenArt={() => setArtOpen(true)}
+          onBotPauseChange={game.setBotPaused}
           onExit={game.reset}
         />
       )}

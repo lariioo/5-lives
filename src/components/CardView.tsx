@@ -42,6 +42,8 @@ interface CardViewProps {
   magoBonus?: number
   dualMode?: DualMode | null
   blocked?: boolean
+  hiddenFromRival?: boolean
+  warningBadge?: string | null
   vfx?: CardVfxKind | null
   callout?: CardCallout | null
   fanAngle?: number
@@ -162,6 +164,8 @@ export function CardView({
   magoBonus = 0,
   dualMode = null,
   blocked = false,
+  hiddenFromRival = false,
+  warningBadge = null,
   vfx = null,
   callout = null,
   fanAngle = 0,
@@ -413,6 +417,20 @@ export function CardView({
                       : def.blurb}
                   </p>
                 </div>
+
+                {/* Face-down to rival indicator (owner can still peek their own card!) */}
+                {hiddenFromRival && !blocked && (
+                  <span className="pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#f0d48a]/70 bg-black/75 px-2 py-0.5 font-display text-[9px] font-bold tracking-wide text-[#f6d98c] shadow-md backdrop-blur-xs">
+                    🙈 Oculta
+                  </span>
+                )}
+
+                {/* Proactive warning badge (e.g. Mago sin básica) */}
+                {warningBadge && !blocked && (
+                  <span className="pointer-events-none absolute inset-x-1 bottom-7 z-20 rounded-md border border-[#fde047] bg-[#78350f]/95 px-1 py-0.5 text-center font-display text-[9px] font-bold leading-tight text-[#fef08a] shadow-md">
+                    {warningBadge}
+                  </span>
+                )}
 
                 {/* Blocked overlay stamp */}
                 <AnimatePresence>
