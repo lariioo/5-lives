@@ -56,7 +56,7 @@ export function RulesModal({ onClose }: RulesModalProps) {
           </p>
           <p>
             <strong>Final del asalto:</strong> las cartas jugadas van al descarte, cada jugador roba
-            1 carta y cambia la Iniciativa.
+            2 cartas y cambia la Iniciativa.
           </p>
         </div>
       </div>

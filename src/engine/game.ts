@@ -411,8 +411,19 @@ function doMaintenance(state: GameState): void {
 
   if (state.drawAfterAssault) {
     for (const id of [0, 1] as PlayerId[]) {
-      const drawn = drawCard(state, id)
-      if (drawn) log(state, `${pname(state, id)} roba 1 carta.`)
+      let drawnCount = 0
+      for (let i = 0; i < 2; i += 1) {
+        const drawn = drawCard(state, id)
+        if (!drawn) break
+        state.players[id].hand.push(drawn)
+        drawnCount += 1
+      }
+      if (drawnCount > 0) {
+        log(
+          state,
+          `${pname(state, id)} roba ${drawnCount} ${drawnCount === 1 ? 'carta' : 'cartas'}.`,
+        )
+      }
     }
   }
 

@@ -71,7 +71,7 @@ Orden estricto:
 
 ### Fase 3 — Mantenimiento
 1. Las cartas jugadas van al descarte personal del propietario, boca arriba.
-2. Cada jugador roba 1 carta. Si el mazo está vacío, se baraja el descarte.
+2. Cada jugador roba 2 cartas. Si el mazo está vacío, se baraja el descarte.
 3. La Iniciativa cambia de jugador.
 
 ## Expansiones

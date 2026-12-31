@@ -42,4 +42,29 @@ describe('Colocación', () => {
     expect(state.currentPlayer).toBe(1)
     expect(state.phase).toBe('placement')
   })
+
+  it('al terminar el asalto cada jugador roba 2 cartas reales a su mano', () => {
+    let state = startGame(
+      createScenario({
+        initiative: 0,
+        start: 'resolution',
+        players: [
+          { hand: ['pajaro'], table: ['lobo'], deck: ['hada', 'fuego', 'mago'], lives: 5 },
+          { hand: ['robot'], table: ['oso'], deck: ['calamar', 'rata', 'arana'], lives: 5 },
+        ],
+      }),
+    )
+
+    expect(state.phase).toBe('combat')
+    state = applyAction(state, { type: 'CONFIRM_COMBAT' })
+
+    expect(state.phase).toBe('placement')
+    expect(state.assault).toBe(2)
+    expect(state.players[0].hand).toHaveLength(3)
+    expect(state.players[0].deck).toHaveLength(1)
+    expect(state.players[0].hand.map((c) => c.defId)).toEqual(['pajaro', 'hada', 'fuego'])
+    expect(state.players[1].hand).toHaveLength(3)
+    expect(state.players[1].deck).toHaveLength(1)
+    expect(state.players[1].hand.map((c) => c.defId)).toEqual(['robot', 'calamar', 'rata'])
+  })
 })

@@ -879,6 +879,24 @@ export function GameScreen({
       setEventQueue((existing) => [...existing, ...queued])
     }
 
+    // Visual feedback when new cards are drawn between assaults!
+    if (prev.round === state.round && state.assault > prev.assault) {
+      const prevHandUids = new Set(prev.players[viewer].hand.map((c) => c.uid))
+      const drawnNow = state.players[viewer].hand.filter((c) => !prevHandUids.has(c.uid))
+      if (drawnNow.length > 0) {
+        drawnNow.forEach((card, idx) => {
+          playFlip(idx * 0.08)
+          triggerCardEffect(card.uid, 'summon', '✨ ¡NUEVA!', 'gold', 1450)
+        })
+        const names = drawnNow.map((c) => cardName(c.defId)).join(' y ')
+        showToast(
+          `🃏 Robas ${drawnNow.length} ${drawnNow.length === 1 ? 'carta' : 'cartas'}: ${names}`,
+          'gold',
+          2200,
+        )
+      }
+    }
+
     if (prev.phase !== 'game_over' && state.phase === 'game_over') {
       if (state.winner === viewer || (state.mode === 'local' && state.winner !== 'draw')) {
         playVictory()
