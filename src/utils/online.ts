@@ -134,7 +134,10 @@ export function roleToPlayerId(role: OnlineRole): PlayerId {
 
 export function buildModeSummary(expansions: ExpansionFlags, custom?: CustomRules): string {
   if (custom?.enabled) {
-    const parts = [`Personalizada`, `${custom.startingLives} ❤️`]
+    const parts = [
+      'Personalizada',
+      `${custom.startingLives} ${custom.startingLives === 1 ? 'vida' : 'vidas'}`,
+    ]
     if (expansions.vidente) parts.push('Vidente')
     if (expansions.bestOf3) parts.push('Al mejor de 3')
     return parts.join(' · ')
@@ -146,7 +149,8 @@ export function buildModeSummary(expansions: ExpansionFlags, custom?: CustomRule
   if (expansions.pairedStrategies) tags.push('Emparejadas')
   if (expansions.bestOf3) tags.push('Al mejor de 3')
   const lives = expansions.hardcore ? 1 : 5
-  return tags.length > 0 ? `${tags.join(' + ')} · ${lives} ❤️` : `Clásico · ${lives} ❤️`
+  const livesLabel = `${lives} ${lives === 1 ? 'vida' : 'vidas'}`
+  return tags.length > 0 ? `${tags.join(' + ')} · ${livesLabel}` : `Clásico · ${livesLabel}`
 }
 
 function brokerForRoomCode(code: string): string {

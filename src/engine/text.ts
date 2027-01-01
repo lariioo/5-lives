@@ -63,16 +63,14 @@ export function healPlayerText(name: string, amount: number): string {
   return `Hada cura a ${name} (+${amount}).`
 }
 
-/** "🏆 ¡Has ganado!", "🤖 Gana el Bot", "🏆 Gana Jugador 1" */
 export function winnerHeadline(name: string): string {
-  if (isYou(name)) return '🏆 ¡Has ganado!'
-  if (isBot(name)) return '🤖 Gana el Bot'
-  return `🏆 Gana ${name}`
+  if (isYou(name)) return '¡Has ganado!'
+  if (isBot(name)) return 'Gana el Bot'
+  return `Gana ${name}`
 }
 
-/** "¡Has ganado la ronda!", "El Bot gana la ronda", "Jugador 1 gana la ronda" */
 export function roundWinnerHeadline(name: string): string {
-  if (isYou(name)) return '🎉 ¡Has ganado la ronda!'
-  if (isBot(name)) return '🤖 El Bot gana la ronda'
-  return `🎉 ${name} gana la ronda`
+  if (isYou(name)) return '¡Has ganado la ronda!'
+  if (isBot(name)) return 'El Bot gana la ronda'
+  return `${name} gana la ronda`
 }

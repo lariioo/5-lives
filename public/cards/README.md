@@ -18,7 +18,7 @@ Formats admesos automàticament: **`.png`**, **`.webp`**, **`.jpg`**, **`.jpeg`*
 ### Especials
 - `conejo.png` — Conejo (1 atac o 1 defensa)
 - `minotauro.png` — Minotauro (2 atac o 2 defensa)
-- `caballero.png` — Caballero + (1 atac i 1 defensa)
+- `caballero.png` — Caballero (1 atac i 1 defensa)
 - `gusano.png` — Gusano (trenca 1 defensa i ataca 1)
 - `mago.png` — Mago (+1 a una bàsica pròpia)
 - `muerte.png` — Muerte (juga 1 carta del descarte)

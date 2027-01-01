@@ -1,5 +1,13 @@
 import { AnimatePresence, motion, useAnimationControls } from 'framer-motion'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react'
 import { CARD_DEFS, cardName } from '../engine/catalog.ts'
 import { cardAttack, cardDefense, rawCombatPreview } from '../engine/combat.ts'
 import { getLegalTargets } from '../engine/game.ts'
@@ -14,6 +22,7 @@ import {
 } from '../engine/text.ts'
 import type { CardId, DualMode, GameAction, GameState, PlayedCard, PlayerId } from '../engine/types.ts'
 import type { OnlineUiState } from '../hooks/useGame.ts'
+import { useCardArt } from '../utils/cardArt.ts'
 import {
   isSoundMuted,
   playBlock,
@@ -36,6 +45,7 @@ import {
   setSoundMuted,
 } from '../utils/sound.ts'
 import { computePlacementStats, formatStatRange } from '../utils/tableStats.ts'
+import { CardDetailModal } from './CardDetailModal.tsx'
 import {
   CardView,
   type CalloutTone,
@@ -43,6 +53,19 @@ import {
   type CardVfxKind,
 } from './CardView.tsx'
 import { DiscardPile, DrawDeckPile } from './DeckPiles.tsx'
+import {
+  BookIcon,
+  CardsIcon,
+  DoorIcon,
+  HeartIcon,
+  MenuIcon,
+  RefreshIcon,
+  ScrollIcon,
+  ShieldIcon,
+  SoundIcon,
+  StarIcon,
+  SwordIcon,
+} from './Icons.tsx'
 
 interface GameScreenProps {
   state: GameState
@@ -67,7 +90,7 @@ interface ActionToast {
 
 interface QueuedEvent {
   id: number
-  icon: string
+  tag: string
   title: string
   detail: string
   tone: CalloutTone
@@ -105,13 +128,13 @@ type CombatStep =
     }
 
 function phaseLabel(state: GameState): string {
-  if (state.pending?.type === 'fantasma') return '👁️ Fantasma: toca una carta rival boca abajo'
-  if (state.pending?.type === 'fuego') return '🔥 Fuego: toca una carta rival para anularla'
-  if (state.pending?.type === 'calamar') return '🦑 Calamar: toca una carta para devolverla'
-  if (state.pending?.type === 'muerte') return '💀 Muerte: elige una carta de tu descarte'
-  if (state.pending?.type === 'mago') return '🧙 Mago: toca una carta básica propia (+1)'
-  if (state.pending?.type === 'dual') return '⚡ Elige si actúa como Ataque o Defensa'
-  if (state.pending?.type === 'esqueleto') return '☠️ Esqueleto: toca un ataque rival para bloquearlo'
+  if (state.pending?.type === 'fantasma') return 'Fantasma: toca una carta rival boca abajo'
+  if (state.pending?.type === 'fuego') return 'Fuego: toca una carta rival para anularla'
+  if (state.pending?.type === 'calamar') return 'Calamar: toca una carta para devolverla'
+  if (state.pending?.type === 'muerte') return 'Muerte: elige una carta de tu descarte'
+  if (state.pending?.type === 'mago') return 'Mago: toca una carta básica propia (+1)'
+  if (state.pending?.type === 'dual') return 'Elige si actúa como Ataque o Defensa'
+  if (state.pending?.type === 'esqueleto') return 'Esqueleto: toca un ataque rival para bloquearlo'
   if (state.phase === 'placement' || state.phase === 'fantasma') return `Asalto ${state.assault} · Colocación`
   if (state.phase === 'combat') return `Asalto ${state.assault} · Combate`
   if (state.phase === 'maintenance') return 'Mantenimiento'
@@ -153,23 +176,23 @@ function bannerClasses(tone: CalloutTone): string {
   }
 }
 
-function logBadge(text: string): { icon: string; color: string } {
-  if (text.includes('Fuego')) return { icon: '🔥', color: 'text-[#ff9c54]' }
-  if (text.includes('Calamar')) return { icon: '🦑', color: 'text-[#d8b4fe]' }
-  if (text.includes('Araña')) return { icon: '🕷️', color: 'text-[#d8b4fe]' }
-  if (text.includes('Ladrón')) return { icon: '🦹', color: 'text-[#f0abfc]' }
-  if (text.includes('Mago')) return { icon: '🧙', color: 'text-[#ffe066]' }
-  if (text.includes('Muerte')) return { icon: '💀', color: 'text-[#d8b4fe]' }
-  if (text.includes('Fantasma')) return { icon: '👁️', color: 'text-[#93c5fd]' }
-  if (text.includes('Esqueleto')) return { icon: '☠️', color: 'text-[#fca5a5]' }
-  if (text.includes('Gusano')) return { icon: '🪱', color: 'text-[#fda4af]' }
-  if (text.includes('Hada')) return { icon: '🧚', color: 'text-[#86efac]' }
+function logBadge(text: string): { dot: string; color: string } {
+  if (text.includes('Fuego')) return { dot: 'bg-[#ff8c3a]', color: 'text-[#ff9c54]' }
+  if (text.includes('Calamar')) return { dot: 'bg-[#c084fc]', color: 'text-[#d8b4fe]' }
+  if (text.includes('Araña')) return { dot: 'bg-[#c084fc]', color: 'text-[#d8b4fe]' }
+  if (text.includes('Ladrón')) return { dot: 'bg-[#e879f9]', color: 'text-[#f0abfc]' }
+  if (text.includes('Mago')) return { dot: 'bg-[#ffe066]', color: 'text-[#ffe066]' }
+  if (text.includes('Muerte')) return { dot: 'bg-[#c084fc]', color: 'text-[#d8b4fe]' }
+  if (text.includes('Fantasma')) return { dot: 'bg-[#60a5fa]', color: 'text-[#93c5fd]' }
+  if (text.includes('Esqueleto')) return { dot: 'bg-[#f87171]', color: 'text-[#fca5a5]' }
+  if (text.includes('Gusano')) return { dot: 'bg-[#fb7185]', color: 'text-[#fda4af]' }
+  if (text.includes('Hada')) return { dot: 'bg-[#64c845]', color: 'text-[#86efac]' }
   if (text.includes('Daño recibido') || text.includes('Vidas:')) {
-    return { icon: '⚔️', color: 'text-[#fca5a5]' }
+    return { dot: 'bg-[#dc382e]', color: 'text-[#fca5a5]' }
   }
-  if (text.includes('Se revelan')) return { icon: '✨', color: 'text-[#ffe066]' }
-  if (text.includes('planta')) return { icon: '✋', color: 'text-[#fde68a]' }
-  return { icon: '•', color: 'text-[#d5e0d9]' }
+  if (text.includes('Se revelan')) return { dot: 'bg-[#ffe066]', color: 'text-[#ffe066]' }
+  if (text.includes('planta')) return { dot: 'bg-[#f5b935]', color: 'text-[#fde68a]' }
+  return { dot: 'bg-[#d5e0d9]/60', color: 'text-[#d5e0d9]' }
 }
 
 function buildCombatSteps(state: GameState): CombatStep[] {
@@ -196,7 +219,7 @@ function buildCombatSteps(state: GameState): CombatStep[] {
           uid: played.card.uid,
           owner,
           vfx: 'block',
-          callout: '☠️ 0 ATQ',
+          callout: '0 ATQ',
           tone: 'block',
           addAtk: 0,
           addDef: def,
@@ -212,7 +235,7 @@ function buildCombatSteps(state: GameState): CombatStep[] {
           uid: played.card.uid,
           owner,
           vfx: 'attack',
-          callout: '+1 ⚔️ · 🪱 -1 🛡️',
+          callout: '+1 ATQ · -1 DEF',
           tone: 'attack',
           addAtk: 1,
           addDef: 0,
@@ -228,7 +251,7 @@ function buildCombatSteps(state: GameState): CombatStep[] {
           uid: played.card.uid,
           owner,
           vfx: 'attack',
-          callout: `+${atk} ⚔️ +${def} 🛡️`,
+          callout: `+${atk} ATQ · +${def} DEF`,
           tone: 'gold',
           addAtk: atk,
           addDef: def,
@@ -241,7 +264,7 @@ function buildCombatSteps(state: GameState): CombatStep[] {
           uid: played.card.uid,
           owner,
           vfx: 'defense',
-          callout: `+${def} 🛡️`,
+          callout: `+${def} DEF`,
           tone: 'defense',
           addAtk: 0,
           addDef: def,
@@ -254,7 +277,7 @@ function buildCombatSteps(state: GameState): CombatStep[] {
           uid: played.card.uid,
           owner,
           vfx: 'attack',
-          callout: `+${atk} ⚔️`,
+          callout: `+${atk} ATQ`,
           tone: 'attack',
           addAtk: atk,
           addDef: 0,
@@ -283,7 +306,7 @@ function Lives({
 
   return (
     <div
-      className="relative flex items-center gap-0.5 text-sm sm:gap-1 sm:text-base"
+      className="relative flex items-center gap-0.5 sm:gap-1"
       aria-label={`${clamped} de ${totalSlots} vidas`}
     >
       {compactNumeric ? (
@@ -294,7 +317,10 @@ function Lives({
           transition={{ type: 'spring', stiffness: 450, damping: 18 }}
           className="inline-flex items-center gap-1 rounded-lg border border-[#0d0b0e] bg-[#dc382e] px-2 py-0.5 font-display text-xs font-extrabold leading-none text-white"
         >
-          ❤️ {clamped}/{totalSlots}
+          <HeartIcon filled className="h-3.5 w-3.5" />
+          <span>
+            {clamped}/{totalSlots}
+          </span>
         </motion.span>
       ) : (
         Array.from({ length: totalSlots }, (_, index) => {
@@ -304,13 +330,13 @@ function Lives({
               key={index}
               animate={
                 alive
-                  ? { scale: [1, 1.25, 1], opacity: 1 }
-                  : { scale: 0.78, opacity: 0.25 }
+                  ? { scale: [1, 1.22, 1], opacity: 1 }
+                  : { scale: 0.84, opacity: 0.5 }
               }
               transition={{ type: 'spring', stiffness: 450, damping: 18 }}
-              className="inline-block select-none"
+              className="inline-flex select-none items-center"
             >
-              {alive ? '❤️' : '🖤'}
+              <HeartIcon filled={alive} className="h-4 w-4 sm:h-[1.15rem] sm:w-[1.15rem]" />
             </motion.span>
           )
         })
@@ -323,13 +349,13 @@ function Lives({
             animate={{ opacity: 1, y: -12, scale: 1.12 }}
             exit={{ opacity: 0, y: -26, scale: 0.9 }}
             transition={{ type: 'spring', stiffness: 420, damping: 18 }}
-            className={`pointer-events-none ml-1 rounded-lg border-2 border-[#0d0b0e] px-1.5 py-0.5 font-display text-[11px] font-extrabold shadow-[2px_2px_0_#0d0b0e] ${
+            className={`pointer-events-none ml-1 inline-flex items-center gap-0.5 rounded-lg border-2 border-[#0d0b0e] px-1.5 py-0.5 font-display text-[11px] font-extrabold shadow-[2px_2px_0_#0d0b0e] ${
               delta.amount < 0
                 ? 'bg-[#dc382e] text-white'
                 : 'bg-[#64c845] text-[#0d0b0e]'
             }`}
           >
-            {delta.amount > 0 ? `+${delta.amount} ❤️` : `${delta.amount} ❤️`}
+            {delta.amount > 0 ? `+${delta.amount}` : `${delta.amount}`}
           </motion.span>
         )}
       </AnimatePresence>
@@ -355,8 +381,21 @@ export function GameScreen({
   const [deckOwner, setDeckOwner] = useState<PlayerId | null>(null)
   const [modalHoveredId, setModalHoveredId] = useState<CardId | null>(null)
   const [logOpen, setLogOpen] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [standConfirmOpen, setStandConfirmOpen] = useState(false)
   const [inspectedCard, setInspectedCard] = useState<CardId | null>(null)
-  const [selectedHandUids, setSelectedHandUids] = useState<string[]>([])
+  const [stagedHandUids, setStagedHandUids] = useState<string[]>([])
+  const [activeHandUid, setActiveHandUid] = useState<string | null>(null)
+  const [handPressing, setHandPressing] = useState(false)
+  const [dragCard, setDragCard] = useState<{
+    uid: string
+    defId: CardId
+    x: number
+    y: number
+    tilt: number
+    isTouch: boolean
+  } | null>(null)
+  const [isOverDropZone, setIsOverDropZone] = useState(false)
   const [touchScrub, setTouchScrub] = useState<{
     uid: string
     defId: CardId
@@ -399,6 +438,31 @@ export function GameScreen({
   const scrubActiveRef = useRef(false)
   const scrubLastUidRef = useRef<string | null>(null)
   const suppressClickUntilRef = useRef(0)
+  const playZoneRef = useRef<HTMLDivElement | null>(null)
+  const nextDropSlotRef = useRef<HTMLDivElement | null>(null)
+  const handRowRef = useRef<HTMLDivElement | null>(null)
+  const stagedEntryPoseRef = useRef<
+    Map<string, { x: number; y: number; scale: number; rotate: number; opacity: number }>
+  >(new Map())
+  const justConfirmedUidsRef = useRef<Set<string>>(new Set())
+  const handGestureRef = useRef<{
+    pointerId: number
+    pointerType: string
+    startX: number
+    startY: number
+    lastX: number
+    lastTilt: number
+    dragCardWidth: number
+    startedAt: number
+    activeUid: string
+    dragging: boolean
+    overDrop: boolean
+    movedMax: number
+    scrollable: boolean
+    slotCenters: { uid: string; cx: number }[]
+    handTopY: number
+    dropThresholdY: number
+  } | null>(null)
 
   const rival = (viewer === 0 ? 1 : 0) as PlayerId
   const me = state.players[viewer]
@@ -415,18 +479,46 @@ export function GameScreen({
 
   const remainingSlots = Math.max(0, state.maxCardsPerAssault - me.table.length)
 
-  const selectedHandCards = useMemo(
+  const stagedSet = useMemo(() => new Set(stagedHandUids), [stagedHandUids])
+  const stagedHandCards = useMemo(
     () =>
-      selectedHandUids
+      stagedHandUids
         .map((uid) => me.hand.find((c) => c.uid === uid))
         .filter((c): c is NonNullable<typeof c> => Boolean(c)),
-    [me.hand, selectedHandUids],
+    [me.hand, stagedHandUids],
+  )
+  const visibleHand = useMemo(
+    () => me.hand.filter((c) => !stagedSet.has(c.uid)),
+    [me.hand, stagedSet],
+  )
+  const remainingSlotsAfterStaged = Math.max(0, remainingSlots - stagedHandCards.length)
+
+  const handZoomed = handPressing && !dragCard && visibleHand.length > 0
+
+  const previewHandUid = dragCard?.uid ?? (handZoomed ? activeHandUid : null)
+  const previewHandCard = useMemo(
+    () => (previewHandUid ? visibleHand.find((c) => c.uid === previewHandUid) ?? null : null),
+    [visibleHand, previewHandUid],
   )
 
   const placementStats = useMemo(() => {
+    const canStageNow =
+      myTurn &&
+      (state.phase === 'placement' || state.phase === 'fantasma') &&
+      !state.pending &&
+      !me.stood
+    const canProjectPreview =
+      canStageNow && remainingSlotsAfterStaged > 0 && previewHandCard !== null
+    const extraCards = canStageNow
+      ? [
+          ...stagedHandCards,
+          ...(canProjectPreview && previewHandCard ? [previewHandCard] : []),
+        ]
+      : []
+    const extraSet = new Set(extraCards.map((c) => c.uid))
     const projectedTable: PlayedCard[] = [
       ...me.table,
-      ...selectedHandCards.map((card) => ({
+      ...extraCards.map((card) => ({
         card,
         controller: viewer,
         faceUp: true,
@@ -436,10 +528,21 @@ export function GameScreen({
         resolved: false,
       })),
     ]
-    const selectedSet = new Set(selectedHandUids)
-    const remainingHand = me.hand.filter((c) => !selectedSet.has(c.uid))
+    const remainingHand = me.hand.filter((c) => !extraSet.has(c.uid))
     return computePlacementStats(projectedTable, remainingHand, state.maxCardsPerAssault)
-  }, [me.table, me.hand, selectedHandCards, selectedHandUids, viewer, state.maxCardsPerAssault])
+  }, [
+    me.table,
+    me.hand,
+    me.stood,
+    myTurn,
+    state.phase,
+    state.pending,
+    remainingSlotsAfterStaged,
+    stagedHandCards,
+    previewHandCard,
+    viewer,
+    state.maxCardsPerAssault,
+  ])
 
   const nextId = () => {
     seqRef.current += 1
@@ -551,14 +654,34 @@ export function GameScreen({
     }, 1500)
   }, [])
 
-  // Prune hand selection whenever game state updates
+  // Prune staged cards & hand zoom/drag state whenever game state updates
   useEffect(() => {
     const handUids = new Set(state.players[viewer].hand.map((c) => c.uid))
+    const canStage =
+      acting === viewer &&
+      privacyFor === null &&
+      (state.phase === 'placement' || state.phase === 'fantasma') &&
+      !state.pending &&
+      !state.players[viewer].stood
     const slots = Math.max(0, state.maxCardsPerAssault - state.players[viewer].table.length)
-    setSelectedHandUids((current) =>
-      current.filter((uid) => handUids.has(uid)).slice(0, slots),
+
+    setStagedHandUids((curr) =>
+      canStage ? curr.filter((uid) => handUids.has(uid)).slice(0, slots) : [],
     )
-  }, [state, viewer])
+    setActiveHandUid((curr) => (curr && handUids.has(curr) ? curr : null))
+    setDragCard((curr) => (curr && handUids.has(curr.uid) ? curr : null))
+    if (state.players[viewer].hand.length === 0 || !canStage) {
+      setHandPressing(false)
+      setIsOverDropZone(false)
+      setStandConfirmOpen(false)
+    }
+  }, [state, viewer, acting, privacyFor])
+
+  // Clear tracked flight/confirm poses on new assault or round
+  useEffect(() => {
+    stagedEntryPoseRef.current.clear()
+    justConfirmedUidsRef.current.clear()
+  }, [state.assault, state.round])
 
   // Mobile Touch-Scrub Hover: hold ~240ms on any card, then glide across cards to preview them live!
   useEffect(() => {
@@ -607,7 +730,7 @@ export function GameScreen({
           }
         }
         setTouchScrub(initial)
-      }, 240)
+      }, 280)
     }
 
     const onTouchMove = (e: TouchEvent) => {
@@ -762,26 +885,26 @@ export function GameScreen({
           triggerCardEffect(
             item.uid,
             'trigger',
-            waiting ? '👁️ AL ACECHO' : '👁️ ¡FANTASMA!',
+            waiting ? 'AL ACECHO' : 'FANTASMA',
             'purple',
             1200,
           )
           showToast(
             waiting
-              ? '👁️ Fantasma queda al acecho: revelará cuando el rival baje una carta'
-              : `👁️ ${playerAction(state.players[item.player].name, 'juegas Fantasma', 'juega Fantasma')}`,
+              ? 'Fantasma queda al acecho: revelará cuando el rival baje una carta'
+              : playerAction(state.players[item.player].name, 'juegas Fantasma', 'juega Fantasma'),
             'purple',
             waiting ? 2200 : 1700,
           )
         } else if (item.player !== viewer) {
-          triggerCardEffect(item.uid, 'trigger', '¡BAJADA!', 'gold', 850)
+          triggerCardEffect(item.uid, 'trigger', 'BAJADA', 'gold', 850)
           showToast(
-            `🃏 ${playerAction(state.players[item.player].name, 'bajas 1 carta', 'baja 1 carta')}`,
+            playerAction(state.players[item.player].name, 'bajas 1 carta', 'baja 1 carta'),
             'gold',
             1200,
           )
         } else {
-          triggerCardEffect(item.uid, 'trigger', '¡JUGADA!', 'gold', 600)
+          triggerCardEffect(item.uid, 'trigger', 'JUGADA', 'gold', 600)
         }
       }
 
@@ -799,7 +922,7 @@ export function GameScreen({
         if (revealed) {
           queued.push({
             id: nextId(),
-            icon: '👁️',
+            tag: 'FANTASMA',
             title: 'Fantasma revela una carta',
             detail: `${ownedCard(state.players[revealed.player].name, cardName(revealed.played.card.defId))} queda al descubierto.`,
             tone: 'purple',
@@ -807,15 +930,15 @@ export function GameScreen({
             cardPreviewId: revealed.played.card.defId,
             targetUid: uid,
             vfx: 'trigger',
-            callout: '👁️ ¡REVELADA!',
+            callout: 'REVELADA',
             sound: () => playFlip(),
           })
         }
       } else if (newLogs.some((l) => l.text.includes('Se revelan todas las cartas'))) {
         queued.push({
           id: nextId(),
-          icon: '✨',
-          title: '¡Se revelan todas las cartas!',
+          tag: 'FASE 2',
+          title: 'Se revelan todas las cartas',
           detail: 'Empieza la fase de efectos especiales.',
           tone: 'gold',
           duration: 1000,
@@ -838,8 +961,8 @@ export function GameScreen({
           const burned = removedFromTable.find((r) => r.played.card.defId !== 'fuego')
           queued.push({
             id: nextId(),
-            icon: '🔥',
-            title: '¡Fuego anula una carta!',
+            tag: 'FUEGO',
+            title: 'Fuego anula una carta',
             detail: logEntry.text,
             tone: 'fire',
             duration: 1400,
@@ -851,7 +974,7 @@ export function GameScreen({
         } else if (logEntry.text.includes('Fuego') && logEntry.text.includes('no tiene objetivo')) {
           queued.push({
             id: nextId(),
-            icon: '🔥',
+            tag: 'FUEGO',
             title: 'Fuego sin objetivo',
             detail: logEntry.text,
             tone: 'block',
@@ -869,8 +992,8 @@ export function GameScreen({
             ) ?? removedFromTable[0]
           queued.push({
             id: nextId(),
-            icon: '🦑',
-            title: '¡Calamar devuelve a la mano!',
+            tag: 'CALAMAR',
+            title: 'Calamar devuelve a la mano',
             detail: logEntry.text,
             tone: 'purple',
             duration: 1350,
@@ -887,21 +1010,21 @@ export function GameScreen({
           )
           queued.push({
             id: nextId(),
-            icon: '💀',
-            title: '¡Muerte rescata del descarte!',
+            tag: 'MUERTE',
+            title: 'Muerte rescata del descarte',
             detail: logEntry.text,
             tone: 'purple',
             duration: 1400,
             cardPreviewId: res?.played.card.defId,
             targetUid: res?.uid,
             vfx: 'summon',
-            callout: '💀 ¡RESUCITADA!',
+            callout: 'RESUCITADA',
             sound: () => playSummon(),
           })
         } else if (logEntry.text.includes('Muerte') && logEntry.text.includes('no hace nada')) {
           queued.push({
             id: nextId(),
-            icon: '💀',
+            tag: 'MUERTE',
             title: 'Muerte sin efecto',
             detail: logEntry.text,
             tone: 'block',
@@ -921,21 +1044,21 @@ export function GameScreen({
           )
           queued.push({
             id: nextId(),
-            icon: '🕷️',
-            title: '¡Araña roba del mazo y juega!',
+            tag: 'ARAÑA',
+            title: 'Araña roba del mazo y juega',
             detail: logEntry.text,
             tone: 'purple',
             duration: 1500,
             cardPreviewId: summoned?.played.card.defId,
             targetUid: summoned?.uid ?? aranaOnTable?.[0],
             vfx: 'summon',
-            callout: '🕷️ ¡DEL MAZO!',
+            callout: 'DEL MAZO',
             sound: () => playSummon(),
           })
         } else if (logEntry.text.includes('Araña') && logEntry.text.includes('no encuentra')) {
           queued.push({
             id: nextId(),
-            icon: '🕷️',
+            tag: 'ARAÑA',
             title: 'Araña sin cartas',
             detail: logEntry.text,
             tone: 'block',
@@ -963,8 +1086,8 @@ export function GameScreen({
             (state.mode === 'bot' || state.mode === 'online') && Boolean(stolenCard)
           const title =
             thiefId === viewer
-              ? '¡Tu Ladrón roba una carta!'
-              : `¡${ownedCard(state.players[thiefId].name, 'Ladrón')} te roba!`
+              ? 'Tu Ladrón roba una carta'
+              : `${ownedCard(state.players[thiefId].name, 'Ladrón')} te roba`
           const detail =
             canRevealStolen && stolenCard
               ? thiefId === viewer
@@ -974,7 +1097,7 @@ export function GameScreen({
 
           queued.push({
             id: nextId(),
-            icon: '🦹',
+            tag: 'LADRÓN',
             title,
             detail,
             tone: thiefId === viewer ? 'purple' : 'attack',
@@ -984,14 +1107,14 @@ export function GameScreen({
             targetUid:
               thiefId === viewer && stolenCard ? stolenCard.uid : ladronOnTable?.[0],
             vfx: 'trigger',
-            callout: thiefId === viewer ? '🦹 ¡ROBADA!' : '🦹 ¡TE ROBÓ!',
+            callout: thiefId === viewer ? 'ROBADA' : 'TE ROBÓ',
             shake: thiefId !== viewer ? 'light' : undefined,
             sound: () => playSteal(),
           })
         } else if (logEntry.text.includes('Ladrón') && logEntry.text.includes('no encuentra')) {
           queued.push({
             id: nextId(),
-            icon: '🦹',
+            tag: 'LADRÓN',
             title: 'Ladrón sin objetivo',
             detail: logEntry.text,
             tone: 'block',
@@ -1006,15 +1129,15 @@ export function GameScreen({
         if (old && entry.played.magoBonus > old.played.magoBonus) {
           queued.push({
             id: nextId(),
-            icon: '🧙',
-            title: '¡Mago potencia +1!',
+            tag: 'MAGO',
+            title: 'Mago potencia +1',
             detail: `${ownedCard(state.players[entry.player].name, cardName(entry.played.card.defId))} gana +1.`,
             tone: 'gold',
             duration: 1300,
             cardPreviewId: entry.played.card.defId,
             targetUid: uid,
             vfx: 'buff',
-            callout: '✨ +1 MAGO!',
+            callout: '+1 MAGO',
             sound: () => playBuff(),
           })
         }
@@ -1031,7 +1154,7 @@ export function GameScreen({
           )
           queued.push({
             id: nextId(),
-            icon: '⚠️',
+            tag: 'MAGO',
             title: 'Mago sin efecto',
             detail: playerAction(
               state.players[magoOwner].name,
@@ -1043,7 +1166,7 @@ export function GameScreen({
             cardPreviewId: 'mago',
             targetUid: magoCard?.[0],
             vfx: 'trigger',
-            callout: '💨 SIN BÁSICA',
+            callout: 'SIN BÁSICA',
             sound: () => playClick(),
           })
         }
@@ -1055,7 +1178,7 @@ export function GameScreen({
           const mode = entry.played.dualMode
           queued.push({
             id: nextId(),
-            icon: mode === 'attack' ? '⚔️' : '🛡️',
+            tag: mode === 'attack' ? 'ATAQUE' : 'DEFENSA',
             title: `${cardName(entry.played.card.defId)} elige ${mode === 'attack' ? 'Ataque' : 'Defensa'}`,
             detail: playerAction(
               state.players[entry.player].name,
@@ -1067,7 +1190,7 @@ export function GameScreen({
             cardPreviewId: entry.played.card.defId,
             targetUid: uid,
             vfx: mode,
-            callout: mode === 'attack' ? '⚔️ ¡ATAQUE!' : '🛡️ ¡DEFENSA!',
+            callout: mode === 'attack' ? 'ATAQUE' : 'DEFENSA',
             sound: () => playScoreTick(2, mode),
           })
         }
@@ -1078,15 +1201,15 @@ export function GameScreen({
         if (old && !old.played.blocked && entry.played.blocked) {
           queued.push({
             id: nextId(),
-            icon: '☠️',
-            title: '¡Esqueleto bloquea un ataque!',
+            tag: 'ESQUELETO',
+            title: 'Esqueleto bloquea un ataque',
             detail: `${ownedCard(state.players[entry.player].name, cardName(entry.played.card.defId))} queda anulada en ataque.`,
             tone: 'block',
             duration: 1350,
             cardPreviewId: entry.played.card.defId,
             targetUid: uid,
             vfx: 'block',
-            callout: '☠️ ¡BLOQUEADA!',
+            callout: 'BLOQUEADA',
             shake: 'light',
             sound: () => playBlock(),
           })
@@ -1096,7 +1219,7 @@ export function GameScreen({
         if (logEntry.text.includes('Esqueleto') && logEntry.text.includes('no tiene ataques')) {
           queued.push({
             id: nextId(),
-            icon: '☠️',
+            tag: 'ESQUELETO',
             title: 'Esqueleto sin objetivo',
             detail: logEntry.text,
             tone: 'block',
@@ -1110,7 +1233,7 @@ export function GameScreen({
         if (!prev.players[pid].stood && state.players[pid].stood && state.phase === 'placement') {
           playClick()
           showToast(
-            `✋ ${playerAction(state.players[pid].name, 'te plantas', 'se planta')}`,
+            playerAction(state.players[pid].name, 'te plantas', 'se planta'),
             'gold',
             1300,
           )
@@ -1128,7 +1251,7 @@ export function GameScreen({
         const prevIds = new Set(prev.players[pid].hand.map((c) => c.uid))
         const drawnForPlayer = state.players[pid].hand.filter((c) => !prevIds.has(c.uid))
         if (drawnForPlayer.length > 0) {
-          popDeckPulse(pid, `+${drawnForPlayer.length} 🃏`)
+          popDeckPulse(pid, `+${drawnForPlayer.length}`)
         }
       }
       const prevHandUids = new Set(prev.players[viewer].hand.map((c) => c.uid))
@@ -1136,11 +1259,11 @@ export function GameScreen({
       if (drawnNow.length > 0) {
         drawnNow.forEach((card, idx) => {
           playFlip(idx * 0.08)
-          triggerCardEffect(card.uid, 'summon', '✨ ¡NUEVA!', 'gold', 1450)
+          triggerCardEffect(card.uid, 'summon', 'NUEVA', 'gold', 1450)
         })
         const names = drawnNow.map((c) => cardName(c.defId)).join(' y ')
         showToast(
-          `🃏 Robas ${drawnNow.length} ${drawnNow.length === 1 ? 'carta' : 'cartas'}: ${names}`,
+          `Robas ${drawnNow.length} ${drawnNow.length === 1 ? 'carta' : 'cartas'}: ${names}`,
           'gold',
           2400,
         )
@@ -1266,17 +1389,17 @@ export function GameScreen({
             if (dmg1 > 0) popLifeDelta(1, -dmg1)
             showToast(
               dmg0 > 0 && dmg1 > 0
-                ? `💥 ¡CHOQUE DOBLE! -${dmg0} ❤️ y -${dmg1} ❤️`
+                ? `Choque doble: -${dmg0} y -${dmg1} vidas`
                 : dmg0 > 0
-                  ? `💥 ${playerAction(state.players[0].name, `recibes ${dmg0} de daño`, `recibe ${dmg0} de daño`)}`
-                  : `💥 ${playerAction(state.players[1].name, `recibes ${dmg1} de daño`, `recibe ${dmg1} de daño`)}`,
+                  ? playerAction(state.players[0].name, `recibes ${dmg0} de daño`, `recibe ${dmg0} de daño`)
+                  : playerAction(state.players[1].name, `recibes ${dmg1} de daño`, `recibe ${dmg1} de daño`),
               'attack',
               1900,
             )
           } else {
             playDeflect()
             triggerFlash('deflect')
-            showToast('🛡️ ¡Todos los ataques fueron bloqueados!', 'defense', 1700)
+            showToast('Todos los ataques fueron bloqueados', 'defense', 1700)
           }
         }, elapsed)
         combatTimersRef.current.push(timer)
@@ -1285,7 +1408,7 @@ export function GameScreen({
         const timer = window.setTimeout(() => {
           playHeal()
           triggerFlash('heal')
-          triggerCardEffect(step.uid, 'heal', '🧚 +1 ❤️', 'heal', 1100)
+          triggerCardEffect(step.uid, 'heal', '+1 VIDA', 'heal', 1100)
           setCombatLives((prev) => {
             if (!prev) return [combat.sides[0].livesAfter, combat.sides[1].livesAfter]
             const next: [number, number] = [prev[0], prev[1]]
@@ -1293,7 +1416,7 @@ export function GameScreen({
             return next
           })
           popLifeDelta(step.owner, +1)
-          showToast(`🧚 ${healPlayerText(state.players[step.owner].name, 1)}`, 'heal', 1500)
+          showToast(healPlayerText(state.players[step.owner].name, 1), 'heal', 1500)
         }, elapsed)
         combatTimersRef.current.push(timer)
         elapsed += 480
@@ -1356,52 +1479,264 @@ export function GameScreen({
     !state.pending &&
     !me.stood
 
-  const canPlayFromHand = canStandNow && remainingSlots > 0
+  const canPlayFromHand = canStandNow && remainingSlotsAfterStaged > 0
 
-  const toggleHandCard = useCallback(
-    (uid: string) => {
-      if (Date.now() < suppressClickUntilRef.current) return
-      if (!canPlayFromHand) {
-        const card = me.hand.find((c) => c.uid === uid)
-        if (card) {
-          playClick()
-          setInspectedCard(card.defId)
+  const stageHandCard = useCallback(
+    (
+      uid: string,
+      flightPose?: { x: number; y: number; scale: number; rotate: number; opacity: number },
+    ) => {
+      if (!canPlayFromHand) return
+      if (flightPose) {
+        stagedEntryPoseRef.current.set(uid, flightPose)
+      }
+      setStagedHandUids((curr) => {
+        if (curr.includes(uid) || curr.length >= remainingSlots) return curr
+        playCardPlace()
+        return [...curr, uid]
+      })
+      setActiveHandUid(null)
+      setHandPressing(false)
+      setDragCard(null)
+      setIsOverDropZone(false)
+    },
+    [canPlayFromHand, remainingSlots],
+  )
+
+  const unstageHandCard = useCallback((uid: string) => {
+    playClick()
+    stagedEntryPoseRef.current.delete(uid)
+    setStagedHandUids((curr) => curr.filter((id) => id !== uid))
+  }, [])
+
+  const confirmStagedCards = useCallback(() => {
+    if (!canStandNow || stagedHandCards.length === 0) return
+    const uids = stagedHandCards.map((c) => c.uid)
+    for (const uid of uids) {
+      justConfirmedUidsRef.current.add(uid)
+      stagedEntryPoseRef.current.delete(uid)
+    }
+    setStagedHandUids([])
+    setActiveHandUid(null)
+    setHandPressing(false)
+    setDragCard(null)
+    setIsOverDropZone(false)
+    onAction({ type: 'PLAY_CARDS', player: viewer, uids })
+  }, [canStandNow, stagedHandCards, onAction, viewer])
+
+  // Fresh refs for global pointer drag/zoom listeners (no stale closures)
+  const canPlayFromHandRef = useRef(canPlayFromHand)
+  canPlayFromHandRef.current = canPlayFromHand
+  const visibleHandRef = useRef(visibleHand)
+  visibleHandRef.current = visibleHand
+  const stageHandCardRef = useRef(stageHandCard)
+  stageHandCardRef.current = stageHandCard
+
+  const vibrateLight = (ms: number) => {
+    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+      try {
+        navigator.vibrate(ms)
+      } catch {
+        // Ignore vibration permission errors
+      }
+    }
+  }
+
+  // Global Pointer Move / Up / Cancel for Pokémon TCG Pocket hold-to-zoom + glide + drag-to-play
+  useEffect(() => {
+    const onPointerMove = (e: PointerEvent) => {
+      const g = handGestureRef.current
+      if (!g || g.pointerId !== e.pointerId) return
+
+      const dx = e.clientX - g.startX
+      const dy = e.clientY - g.startY
+      g.movedMax = Math.max(g.movedMax, Math.hypot(dx, dy))
+
+      if (g.dragging) {
+        const vx = e.clientX - g.lastX
+        g.lastX = e.clientX
+        const tilt = Math.max(-14, Math.min(14, vx * 0.65))
+        g.lastTilt = tilt
+        const over = e.clientY <= g.dropThresholdY
+        if (over !== g.overDrop) {
+          g.overDrop = over
+          setIsOverDropZone(over)
+          if (over) {
+            playHover()
+            vibrateLight(8)
+          }
         }
-        return
-      }
-      if (selectedHandUids.includes(uid)) {
-        playClick()
-        setSelectedHandUids(selectedHandUids.filter((id) => id !== uid))
-        return
-      }
-      if (selectedHandUids.length >= remainingSlots) {
-        playClick()
-        showToast(
-          `Máximo ${state.maxCardsPerAssault} cartas por asalto (${me.table.length} en mesa + ${selectedHandUids.length} marcadas)`,
-          'gold',
-          1500,
+        setDragCard((prev) =>
+          prev
+            ? {
+                ...prev,
+                x: e.clientX,
+                y: e.clientY,
+                tilt,
+              }
+            : null,
         )
         return
       }
-      playScoreTick(selectedHandUids.length, 'special')
-      setSelectedHandUids([...selectedHandUids, uid])
-    },
-    [
-      canPlayFromHand,
-      me.hand,
-      me.table.length,
-      remainingSlots,
-      selectedHandUids,
-      showToast,
-      state.maxCardsPerAssault,
-    ],
-  )
 
-  const playSelectedHandCards = useCallback(() => {
-    if (selectedHandUids.length === 0 || !canPlayFromHand) return
-    onAction({ type: 'PLAY_CARDS', player: viewer, uids: selectedHandUids })
-    setSelectedHandUids([])
-  }, [selectedHandUids, canPlayFromHand, onAction, viewer])
+      // Check upward pull to detach & drag the currently focused card into the play zone!
+      const pulledUp =
+        e.clientY < g.handTopY - 8 || (dy < -32 && Math.abs(dy) > Math.abs(dx) * 0.78)
+      if (pulledUp && canPlayFromHandRef.current) {
+        const card = visibleHandRef.current.find((c) => c.uid === g.activeUid)
+        if (card) {
+          g.dragging = true
+          g.lastX = e.clientX
+          const over = e.clientY <= g.dropThresholdY
+          g.overDrop = over
+          setIsOverDropZone(over)
+          setDragCard({
+            uid: card.uid,
+            defId: card.defId,
+            x: e.clientX,
+            y: e.clientY,
+            tilt: 0,
+            isTouch: g.pointerType !== 'mouse',
+          })
+          playScoreTick(0, 'special')
+          vibrateLight(10)
+          return
+        }
+      }
+
+      // Glide horizontally across the zoomed hand to switch focused card smoothly!
+      if (!g.scrollable && g.slotCenters.length > 1) {
+        let best = g.slotCenters[0]
+        let bestDist = Infinity
+        for (const slot of g.slotCenters) {
+          const dist = Math.abs(e.clientX - slot.cx)
+          const effectiveDist = slot.uid === g.activeUid ? dist - 8 : dist
+          if (effectiveDist < bestDist) {
+            bestDist = effectiveDist
+            best = slot
+          }
+        }
+        if (best && best.uid !== g.activeUid) {
+          g.activeUid = best.uid
+          setActiveHandUid(best.uid)
+          playHover()
+          vibrateLight(5)
+        }
+      }
+    }
+
+    const finishGesture = (e: PointerEvent, cancelled: boolean) => {
+      const g = handGestureRef.current
+      if (!g || g.pointerId !== e.pointerId) return
+      handGestureRef.current = null
+      setHandPressing(false)
+      setActiveHandUid(null)
+
+      if (g.dragging) {
+        const shouldStage = !cancelled && g.overDrop && canPlayFromHandRef.current
+        setDragCard(null)
+        setIsOverDropZone(false)
+        if (shouldStage) {
+          // Compute exact pixel offset from release point to the target board slot for a seamless flight!
+          const slotRect = nextDropSlotRef.current?.getBoundingClientRect()
+          let flightPose:
+            | { x: number; y: number; scale: number; rotate: number; opacity: number }
+            | undefined
+          if (slotRect) {
+            const isTouch = g.pointerType !== 'mouse'
+            const visualX = e.clientX
+            const visualY = e.clientY - (isTouch ? 52 : 8)
+            const slotCx = slotRect.left + slotRect.width / 2
+            const slotCy = slotRect.top + slotRect.height / 2
+            const fromScale = Math.max(
+              1,
+              Math.min(1.65, (g.dragCardWidth * 1.1) / Math.max(40, slotRect.width)),
+            )
+            flightPose = {
+              x: visualX - slotCx,
+              y: visualY - slotCy,
+              scale: fromScale,
+              rotate: g.lastTilt,
+              opacity: 1,
+            }
+          }
+          stageHandCardRef.current(g.activeUid, flightPose)
+        }
+      }
+    }
+
+    const onPointerUp = (e: PointerEvent) => finishGesture(e, false)
+    const onPointerCancel = (e: PointerEvent) => finishGesture(e, true)
+
+    window.addEventListener('pointermove', onPointerMove)
+    window.addEventListener('pointerup', onPointerUp)
+    window.addEventListener('pointercancel', onPointerCancel)
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('pointerup', onPointerUp)
+      window.removeEventListener('pointercancel', onPointerCancel)
+    }
+  }, [])
+
+  // Prevent accidental viewport scroll while actively dragging a card on touchscreens
+  useEffect(() => {
+    if (!dragCard) return
+    const blockTouchMove = (e: TouchEvent) => {
+      e.preventDefault()
+    }
+    window.addEventListener('touchmove', blockTouchMove, { passive: false })
+    return () => {
+      window.removeEventListener('touchmove', blockTouchMove)
+    }
+  }, [dragCard])
+
+  const handleHandCardPointerDown = useCallback(
+    (uid: string, e: ReactPointerEvent<HTMLButtonElement>) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return
+      const matRect = playZoneRef.current?.getBoundingClientRect()
+      const dropThresholdY = matRect ? matRect.bottom + 24 : window.innerHeight * 0.62
+      const rowEl = handRowRef.current
+      const handTopY = rowEl?.getBoundingClientRect().top ?? window.innerHeight - 165
+      const slotCenters: { uid: string; cx: number }[] = []
+      if (rowEl) {
+        const nodes = rowEl.querySelectorAll<HTMLElement>('[data-hand-uid]')
+        nodes.forEach((node) => {
+          const nodeUid = node.dataset.handUid
+          if (!nodeUid) return
+          const rect = node.getBoundingClientRect()
+          slotCenters.push({ uid: nodeUid, cx: rect.left + rect.width / 2 })
+        })
+      }
+
+      const dragCardWidth = e.currentTarget.getBoundingClientRect().width || 90
+
+      handGestureRef.current = {
+        pointerId: e.pointerId,
+        pointerType: e.pointerType,
+        startX: e.clientX,
+        startY: e.clientY,
+        lastX: e.clientX,
+        lastTilt: 0,
+        dragCardWidth,
+        startedAt: Date.now(),
+        activeUid: uid,
+        dragging: false,
+        overDrop: false,
+        movedMax: 0,
+        scrollable: visibleHand.length > 10,
+        slotCenters,
+        handTopY,
+        dropThresholdY,
+      }
+
+      setHandPressing(true)
+      setActiveHandUid(uid)
+      if (e.pointerType !== 'mouse') {
+        playHover()
+      }
+    },
+    [visibleHand.length],
+  )
 
   if (privacyFor !== null) {
     return (
@@ -1438,80 +1773,100 @@ export function GameScreen({
   const sourceUid = state.pending?.sourceUid ?? null
 
   const turnStatusText = (() => {
-    if (activeEvent) return `${activeEvent.icon} ${activeEvent.title}`
+    if (activeEvent) return activeEvent.title
     if (state.phase === 'combat') {
-      return combatRunning ? '⚔️ Resolviendo combate…' : '✅ Combate listo'
+      return combatRunning ? 'Resolviendo combate…' : 'Combate resuelto'
     }
     if (state.mode === 'bot' && acting === 1) {
-      return state.pending ? `🤖 Bot: ${phaseLabel(state)}` : '🤖 Turno del Bot…'
+      return state.pending ? `Bot: ${phaseLabel(state)}` : 'Turno del Bot…'
     }
     if (state.mode === 'online' && acting !== null && acting !== viewer) {
-      return state.pending ? `🌐 ${foe.name} está decidiendo…` : `🌐 Turno de ${foe.name}…`
+      return state.pending ? `${foe.name} está decidiendo…` : `Turno de ${foe.name}…`
     }
     if (myTurn) {
       if (state.pending) return phaseLabel(state)
-      return `🟢 Tu turno (${me.table.length}/${state.maxCardsPerAssault})`
+      return `Tu turno (${me.table.length}/${state.maxCardsPerAssault})`
     }
-    return '⏳ Esperando al rival…'
+    return 'Esperando al rival…'
   })()
 
   const renderHandCard = (
     card: (typeof me.hand)[number],
     index: number,
     rowLength: number,
-    useCompact: boolean,
   ) => {
-    const selectionIndex = selectedHandUids.indexOf(card.uid)
-    const isSelected = selectionIndex >= 0
+    const isFocused = handZoomed && activeHandUid === card.uid
+    const isDraggingThis = dragCard?.uid === card.uid
     const mid = (rowLength - 1) / 2
     const offset = index - mid
     const fanAngle =
-      rowLength >= 10 || isSelected ? 0 : Math.max(-4, Math.min(4, offset * 1.1))
-    const fanY = isSelected ? -8 : rowLength >= 10 ? 0 : Math.min(5, Math.abs(offset) * 1)
+      rowLength >= 9 || isFocused || isDraggingThis
+        ? 0
+        : Math.max(-4, Math.min(4, offset * 1.15))
+    const fanY = isFocused
+      ? -24
+      : handZoomed
+        ? -4
+        : rowLength >= 9
+          ? 0
+          : Math.min(7, Math.abs(offset) * 1.4)
 
     const hasBasicOnTable =
       placementStats.basicAttackCount + placementStats.basicDefenseCount > 0
-    const hasBasicInHand = me.hand.some((c) => CARD_DEFS[c.defId].basic)
-    const slotsLeftAfterMago =
-      remainingSlots - selectedHandUids.length - (isSelected ? 0 : 1)
+    const hasBasicInHand = visibleHand.some((c) => CARD_DEFS[c.defId].basic)
+    const slotsLeftAfterMago = remainingSlotsAfterStaged - 1
     const magoHandWarning =
       card.defId === 'mago' &&
       placing &&
       !hasBasicOnTable &&
       (slotsLeftAfterMago <= 0 || !hasBasicInHand)
-        ? '⚠️ Sin básica'
+        ? 'Sin básica'
         : null
+
+    const tooltipAlign: 'left' | 'center' | 'right' =
+      rowLength > 2 && index === 0
+        ? 'left'
+        : rowLength > 2 && index === rowLength - 1
+          ? 'right'
+          : 'center'
 
     return (
       <CardView
         key={card.uid}
+        dataHandUid={card.uid}
         defId={card.defId}
-        compact={useCompact}
-        selected={isSelected}
-        selectionOrder={isSelected ? selectionIndex + 1 : null}
-        dimmed={!canPlayFromHand && !isSelected}
+        flat
+        selected={isFocused}
+        isDragGhost={isDraggingThis}
+        customScale={isFocused ? 1.18 : 1}
+        baseZIndex={isFocused ? 45 : 1 + index}
+        dimmed={!canPlayFromHand && !isFocused}
         warningBadge={magoHandWarning}
         vfx={cardVfx[card.uid] ?? null}
         callout={cardCallouts[card.uid] ?? null}
         fanAngle={fanAngle}
         fanY={fanY}
         hoverOrigin="bottom"
-        scrubUid={card.uid}
-        touchScrubActive={touchScrub?.uid === card.uid}
-        onClick={() => toggleHandCard(card.uid)}
+        forceTooltip={isFocused && rowLength <= 10}
+        tooltipAlign={tooltipAlign}
+        disableHoverZoom={handZoomed || Boolean(dragCard)}
+        onPointerDown={(e) => handleHandCardPointerDown(card.uid, e)}
       />
     )
   }
 
-  const useTwoTierHand = me.hand.length >= 13
-  const handSplit = Math.ceil(me.hand.length / 2)
-  const topHandRow = useTwoTierHand ? me.hand.slice(0, handSplit) : me.hand
-  const bottomHandRow = useTwoTierHand ? me.hand.slice(handSplit) : []
+  const rivalEmptySlots = placing
+    ? Math.max(0, state.maxCardsPerAssault - foe.table.length)
+    : 0
+  const myEmptySlots = placing
+    ? Math.max(0, state.maxCardsPerAssault - me.table.length - stagedHandCards.length)
+    : 0
+  const phaseTitles = ['Colocación', 'Especiales', 'Combate'] as const
 
   return (
     <motion.div
       animate={shakeControls}
-      className="landscape-root relative mx-auto flex h-dvh max-h-dvh w-full max-w-[1480px] flex-col gap-1.5 overflow-hidden overscroll-none px-2 pb-1.5 pt-1.5 sm:gap-2.5 sm:px-5 sm:py-2.5"
+      className="landscape-root safe-game-shell relative mx-auto flex h-dvh max-h-dvh w-full max-w-[1480px] flex-col gap-1 overflow-hidden overscroll-none sm:gap-2"
     >
       {/* Screen-edge impact vignette flash */}
       <AnimatePresence>
@@ -1536,127 +1891,8 @@ export function GameScreen({
         )}
       </AnimatePresence>
 
-      {/* Compact Comic Top Header */}
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-1.5">
-        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
-          <span className="comic-box-sm flex -rotate-1 items-center gap-1 rounded-xl bg-[#3f93d6] px-2 py-0.5 font-display text-sm font-extrabold leading-none text-white sm:px-2.5 sm:py-1 sm:text-xl">
-            <img
-              src={`${import.meta.env.BASE_URL}logo.png`}
-              alt=""
-              draggable={false}
-              className="pointer-events-none h-5 w-5 select-none object-contain sm:h-6 sm:w-6"
-            />
-            <span>5 LIVES</span>
-          </span>
-          <span className="comic-box-sm rounded-xl bg-[#d5e0d9] px-2 py-1 font-display text-[11px] font-extrabold leading-none text-[#0d0b0e] sm:text-xs">
-            Asalto {state.assault}
-          </span>
-          {state.mode === 'online' && online?.roomCode && (
-            <span
-              className={`comic-box-sm rounded-xl px-2 py-1 font-display text-[10px] font-extrabold leading-none sm:text-xs ${
-                online.phase === 'disconnected' || online.phase === 'error'
-                  ? 'bg-[#dc382e] text-white'
-                  : 'bg-[#64c845] text-[#0d0b0e]'
-              }`}
-            >
-              {online.phase === 'disconnected' || online.phase === 'error'
-                ? '🔴 Sin conexión'
-                : `🟢 ${online.roomCode}`}
-            </span>
-          )}
-          {state.expansions.bestOf3 && (
-            <span className="comic-box-sm rounded-xl bg-[#ff8c3a] px-2 py-1 font-display text-[11px] font-extrabold leading-none text-[#0d0b0e] sm:text-xs">
-              {state.scores[0]}-{state.scores[1]}
-            </span>
-          )}
-        </div>
-
-        <div className="flex items-center gap-1 sm:gap-1.5">
-          <button
-            type="button"
-            onClick={() => {
-              playClick()
-              setLogOpen(true)
-            }}
-            title="Historial del combate"
-            className="comic-btn flex h-8 items-center justify-center rounded-xl bg-[#d5e0d9] px-2 text-xs font-extrabold text-[#0d0b0e] sm:h-9 sm:px-2.5 lg:hidden"
-          >
-            📜<span className="ml-1 hidden sm:inline font-display">Registro</span>
-          </button>
-          <button
-            type="button"
-            onClick={toggleSound}
-            title={muted ? 'Activar sonido' : 'Silenciar sonido'}
-            className="comic-btn flex h-8 w-8 items-center justify-center rounded-xl bg-[#d5e0d9] text-sm text-[#0d0b0e] sm:h-9 sm:w-9"
-          >
-            {muted ? '🔇' : '🔊'}
-          </button>
-          <button
-            type="button"
-            title="Galería e imágenes de cartas"
-            className="comic-btn flex h-8 items-center justify-center rounded-xl bg-[#ff8c3a] px-2 text-xs font-extrabold text-[#0d0b0e] sm:h-9 sm:px-2.5"
-            onClick={() => {
-              playClick()
-              onOpenArt()
-            }}
-          >
-            🎨<span className="ml-1 hidden sm:inline font-display">Cartas</span>
-          </button>
-          <button
-            type="button"
-            title="Reglas rápidas"
-            className="comic-btn flex h-8 w-8 items-center justify-center rounded-xl bg-[#d5e0d9] font-display text-sm font-extrabold text-[#0d0b0e] sm:h-9 sm:w-auto sm:px-2.5"
-            onClick={() => {
-              playClick()
-              onRules()
-            }}
-          >
-            <span>?</span>
-            <span className="ml-1 hidden sm:inline text-xs">Reglas</span>
-          </button>
-          <button
-            type="button"
-            title="Volver al menú"
-            className="comic-btn flex h-8 items-center justify-center rounded-xl bg-[#2a232d] px-2 font-display text-xs font-extrabold text-[#d5e0d9] sm:h-9 sm:px-2.5"
-            onClick={() => {
-              playClick()
-              onExit()
-            }}
-          >
-            Menú
-          </button>
-        </div>
-      </header>
-
-      {/* Slim 3-Step Phase Progress & Turn Ribbon */}
-      <div className="comic-box-sm landscape-hide flex shrink-0 flex-wrap items-center justify-between gap-1.5 rounded-2xl bg-[#26202a] px-2.5 py-1">
-        <div className="flex items-center gap-1 text-[10px] font-extrabold sm:text-xs">
-          {[
-            { idx: 0, label: '1. Coloc.' },
-            { idx: 1, label: '2. Esp.' },
-            { idx: 2, label: '3. Combate' },
-          ].map((step) => (
-            <span
-              key={step.idx}
-              className={`rounded-lg border-2 px-2 py-0.5 font-display transition ${
-                stageIdx === step.idx
-                  ? 'border-[#0d0b0e] bg-[#ff8c3a] text-[#0d0b0e] shadow-[1.5px_1.5px_0_#0d0b0e]'
-                  : stageIdx > step.idx
-                    ? 'border-[#0d0b0e]/60 bg-[#d5e0d9]/20 text-[#d5e0d9]'
-                    : 'border-transparent bg-white/5 text-white/40'
-              }`}
-            >
-              {step.label}
-            </span>
-          ))}
-        </div>
-        <span className="truncate font-display text-xs font-extrabold text-[#e8f0eb] sm:text-sm">
-          {turnStatusText}
-        </span>
-      </div>
-
       {/* Floating Compact Toast */}
-      <div className="pointer-events-none fixed inset-x-0 top-2.5 z-50 flex justify-center px-3">
+      <div className="safe-top-overlay pointer-events-none fixed inset-x-0 z-50 flex justify-center px-3">
         <AnimatePresence>
           {toast && !activeEvent && (
             <motion.div
@@ -1682,7 +1918,7 @@ export function GameScreen({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -10, scale: 0.94 }}
             transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-            className="fixed inset-x-0 top-14 z-50 mx-auto flex max-w-lg justify-center px-3"
+            className="safe-top-overlay fixed inset-x-0 z-50 mx-auto flex max-w-lg justify-center px-3"
           >
             <div
               onClick={advanceSpotlight}
@@ -1701,14 +1937,13 @@ export function GameScreen({
                     compact
                   />
                 </div>
-              ) : (
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border-2 border-[#0d0b0e] bg-black/20 text-2xl">
-                  {activeEvent.icon}
-                </div>
-              )}
+              ) : null}
               <div className="min-w-0 flex-1 text-left">
-                <p className="font-display text-sm font-extrabold leading-snug sm:text-base">
-                  {activeEvent.icon} {activeEvent.title}
+                <span className="inline-block rounded-md border border-[#0d0b0e]/50 bg-black/20 px-1.5 py-0.5 font-display text-[9px] font-extrabold tracking-widest">
+                  {activeEvent.tag}
+                </span>
+                <p className="mt-0.5 font-display text-sm font-extrabold leading-snug sm:text-base">
+                  {activeEvent.title}
                 </p>
                 <p className="mt-0.5 text-xs font-bold opacity-95 sm:text-sm">
                   {activeEvent.detail}
@@ -1724,7 +1959,7 @@ export function GameScreen({
                       }}
                       className="rounded-lg border-2 border-[#0d0b0e] bg-black/30 px-2 py-0.5 text-white hover:bg-black/50"
                     >
-                      Saltar todo ({eventQueue.length + 1}) ⏭
+                      Saltar ({eventQueue.length + 1})
                     </button>
                   )}
                 </div>
@@ -1734,455 +1969,731 @@ export function GameScreen({
         )}
       </AnimatePresence>
 
-      {/* Responsive Widescreen Grid: Full-width Arena + Desktop Live Sidebar */}
-      <div className="flex min-h-0 flex-1 flex-col gap-1.5 lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-stretch lg:gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
-        {/* Left/Center Column: Arena + Hand */}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-1.5 sm:gap-2">
-          {/* Main Arena (Rival Mat + Center Strip + My Mat; side-by-side in landscape mobile!) */}
-          <main className="landscape-arena-grid flex min-h-0 flex-1 flex-col gap-1.5 sm:gap-2">
-        {/* Rival Dungeon Mat */}
-        <section className="dungeon-mat landscape-mat landscape-order-1 flex min-h-0 flex-1 flex-col justify-between rounded-2xl p-1.5 sm:rounded-3xl sm:p-2.5 [@media(hover:hover)_and_(pointer:fine)]:hover:z-40">
-          <PlayerBar
-            name={foe.name}
-            lives={displayedLives(rival)}
-            maxLives={state.maxLives}
-            lifeDelta={lifeDeltas[rival]}
-            initiative={state.initiative === rival}
-            stood={foe.stood && placing}
-            handCount={foe.hand.length}
-          />
-          {vidente && (
-            <div className="mt-1.5 flex gap-2 overflow-x-auto pb-1 no-scrollbar">
-              {foe.hand.map((card) => (
-                <CardView
-                  key={card.uid}
-                  defId={card.defId}
-                  compact
-                  hoverOrigin="top"
-                  scrubUid={card.uid}
-                  touchScrubActive={touchScrub?.uid === card.uid}
-                  onClick={() => {
-                    if (Date.now() < suppressClickUntilRef.current) return
-                    setInspectedCard(card.defId)
-                  }}
-                />
-              ))}
-            </div>
-          )}
-          <div className="landscape-table-row mt-1 grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1 py-0.5 sm:gap-3">
-            <DrawDeckPile
-              count={foe.deck.length}
-              pulseDelta={deckPulses[rival]}
-              onClick={() => {
-                playClick()
-                setModalHoveredId(null)
-                setDeckOwner(rival)
-              }}
-            />
-            <div className="flex flex-wrap items-center justify-center gap-1 sm:gap-2.5">
-              <AnimatePresence mode="popLayout">
-                {foe.table.map((played) => {
-                  const isTarget = myTurn && legal.includes(played.card.uid)
-                  const isVisible = played.faceUp || vidente
-                  return (
-                    <CardView
-                      key={played.card.uid}
-                      defId={played.card.defId}
-                      faceUp={isVisible}
-                      compact
-                      magoBonus={played.magoBonus}
-                      dualMode={played.dualMode}
-                      blocked={played.blocked}
-                      vfx={cardVfx[played.card.uid] ?? null}
-                      callout={cardCallouts[played.card.uid] ?? null}
-                      sourceActive={sourceUid === played.card.uid}
-                      selected={isTarget}
-                      showTargetArrow={isTarget}
-                      hoverOrigin="top"
-                      scrubUid={isVisible ? played.card.uid : undefined}
-                      touchScrubActive={touchScrub?.uid === played.card.uid}
-                      onClick={
-                        isTarget
-                          ? () => {
-                              if (Date.now() < suppressClickUntilRef.current) return
-                              onAction({
-                                type: 'CHOOSE_TARGET',
-                                player: viewer,
-                                uid: played.card.uid,
-                              })
-                            }
-                          : isVisible
-                            ? () => {
-                                if (Date.now() < suppressClickUntilRef.current) return
-                                playClick()
-                                setInspectedCard(played.card.defId)
-                              }
-                            : undefined
-                      }
-                    />
-                  )
-                })}
-              </AnimatePresence>
-              {foe.table.length === 0 && (
-                <p className="text-center font-display text-[11px] font-bold tracking-wider text-white/40 sm:text-xs">
-                  MESA RIVAL VACÍA
-                </p>
-              )}
-            </div>
-            <DiscardPile
-              cards={foe.discard}
-              onClick={() => {
-                playClick()
-                setModalHoveredId(null)
-                setDiscardOwner(rival)
-              }}
-            />
-          </div>
-        </section>
-
-        {/* Center Arena Strip: Clash Scoreboard (Specials/Combat) OR Live Stats (Placement) */}
-        {showCombatBar ? (
+      {/* Pocket-Style Floating Corner Menu Drawer */}
+      <AnimatePresence>
+        {menuOpen && (
           <motion.div
-            animate={clashPulse ? { scale: [1, 1.03, 1] } : undefined}
-            transition={{ duration: 0.3 }}
-            className="comic-box landscape-span-2 landscape-order-3 shrink-0 rounded-2xl bg-[#26202a] px-2.5 py-1.5 sm:p-2.5"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.12 }}
+            className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[1px]"
+            onClick={() => setMenuOpen(false)}
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <ScoreSide
-                name={foe.name}
-                attack={displayedAtk(rival)}
-                defense={displayedDef(rival)}
-              />
-              <div className="flex items-center gap-2">
-                <span className="rounded-lg border-2 border-[#0d0b0e] bg-[#ff8c3a] px-2 py-0.5 font-display text-xs font-extrabold text-[#0d0b0e]">
-                  VS
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9, y: -8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.92, y: -6 }}
+              transition={{ type: 'spring', stiffness: 460, damping: 26 }}
+              onClick={(e) => e.stopPropagation()}
+              className="stone-plaque safe-menu-popover absolute w-56 rounded-2xl p-2.5"
+            >
+              <div className="mb-2 flex items-center justify-between border-b-2 border-[#0d0b0e]/15 pb-1.5">
+                <div className="flex items-center gap-1.5">
+                  <img
+                    src={`${import.meta.env.BASE_URL}logo.png`}
+                    alt=""
+                    draggable={false}
+                    className="h-5 w-5 object-contain"
+                  />
+                  <span className="font-display text-sm font-extrabold text-[#0d0b0e]">
+                    5 LIVES
+                  </span>
+                </div>
+                <span className="rounded-md border border-[#0d0b0e]/30 bg-black/10 px-1.5 py-0.5 font-display text-[10px] font-extrabold text-[#0d0b0e]">
+                  Asalto {state.assault}
                 </span>
-                {state.phase === 'combat' && (combatRunning || spotlightBusy) && (
-                  <button
-                    type="button"
-                    onClick={skipCombatAnimation}
-                    className="comic-btn rounded-lg bg-[#d5e0d9] px-2.5 py-0.5 font-display text-xs font-extrabold text-[#0d0b0e]"
-                  >
-                    Saltar ⏭
-                  </button>
-                )}
               </div>
-              <ScoreSide
-                name={me.name}
-                attack={displayedAtk(viewer)}
-                defense={displayedDef(viewer)}
-              />
-            </div>
-          </motion.div>
-        ) : (
-          /* Live Placement ATK/DEF Counter Bar (single-row scrollable pills so it never bloats height!) */
-          <div className="comic-box-sm landscape-span-2 landscape-order-3 flex shrink-0 items-center justify-between gap-2 rounded-2xl bg-[#26202a] px-2.5 py-1">
-            <div className="flex shrink-0 items-center gap-1.5">
-              <span className="font-display text-[10px] font-extrabold tracking-wide text-[#d5e0d9] sm:text-xs">
-                MESA ({me.table.length}
-                {selectedHandUids.length > 0 ? `+${selectedHandUids.length}` : ''}/
-                {state.maxCardsPerAssault})
-              </span>
-              <motion.span
-                key={`my-atk-${placementStats.minAtk}-${placementStats.maxAtk}`}
-                initial={{ scale: 1.25 }}
-                animate={{ scale: 1 }}
-                transition={{ type: 'spring', stiffness: 480, damping: 18 }}
-                className="inline-flex items-center gap-1 rounded-lg border-2 border-[#0d0b0e] bg-[#dc382e] px-2 py-0.5 font-display text-xs font-extrabold text-white shadow-[2px_2px_0_#0d0b0e] sm:text-sm"
-              >
-                ⚔️ {formatStatRange(placementStats.minAtk, placementStats.maxAtk)}
-              </motion.span>
-              <motion.span
-                key={`my-def-${placementStats.minDef}-${placementStats.maxDef}`}
-                initial={{ scale: 1.25 }}
-                animate={{ scale: 1 }}
-                transition={{ type: 'spring', stiffness: 480, damping: 18 }}
-                className="inline-flex items-center gap-1 rounded-lg border-2 border-[#0d0b0e] bg-[#2b7fd4] px-2 py-0.5 font-display text-xs font-extrabold text-white shadow-[2px_2px_0_#0d0b0e] sm:text-sm"
-              >
-                🛡️ {formatStatRange(placementStats.minDef, placementStats.maxDef)}
-              </motion.span>
-            </div>
-
-            <div className="no-scrollbar flex min-w-0 items-center gap-1 overflow-x-auto text-[10px] font-extrabold sm:text-[11px]">
-              {placementStats.magoWarning && (
-                <span className="shrink-0 rounded-lg border-2 border-[#0d0b0e] bg-[#ff8c3a] px-2 py-0.5 text-[#0d0b0e]">
-                  ⚠️ Mago sin básica
-                </span>
-              )}
-              {placementStats.dualPool > 0 && (
-                <span className="shrink-0 rounded-lg border-2 border-[#0d0b0e] bg-[#8345bd] px-2 py-0.5 text-white">
-                  ⚡ +{placementStats.dualPool}
-                </span>
-              )}
-              {placementStats.magoCount > 0 && placementStats.magoHasTarget && (
-                <span className="shrink-0 rounded-lg border-2 border-[#0d0b0e] bg-[#ff8c3a] px-2 py-0.5 text-[#0d0b0e]">
-                  🧙 +{placementStats.magoCount}
-                </span>
-              )}
-              {placementStats.gusanoCount > 0 && (
-                <span className="shrink-0 rounded-lg border-2 border-[#0d0b0e] bg-[#dc382e] px-2 py-0.5 text-white">
-                  🪱 -{placementStats.gusanoCount} 🛡️
-                </span>
-              )}
-              {placementStats.hadaCount > 0 && (
-                <span className="shrink-0 rounded-lg border-2 border-[#0d0b0e] bg-[#64c845] px-2 py-0.5 text-[#0d0b0e]">
-                  🧚 +{placementStats.hadaCount} ❤️
-                </span>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Your Dungeon Mat */}
-        <section className="dungeon-mat landscape-mat landscape-order-2 flex min-h-0 flex-1 flex-col justify-between rounded-2xl p-1.5 sm:rounded-3xl sm:p-2.5 [@media(hover:hover)_and_(pointer:fine)]:hover:z-40">
-          <div className="landscape-table-row grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1 py-0.5 sm:gap-3">
-            <DrawDeckPile
-              count={me.deck.length}
-              pulseDelta={deckPulses[viewer]}
-              onClick={() => {
-                playClick()
-                setModalHoveredId(null)
-                setDeckOwner(viewer)
-              }}
-            />
-            <div className="flex flex-wrap items-center justify-center gap-1 sm:gap-2.5">
-              <AnimatePresence mode="popLayout">
-                {me.table.map((played) => {
-                  const isMagoWithoutBasic =
-                    placing && played.card.defId === 'mago' && placementStats.magoWarning
-                  const isTarget = myTurn && legal.includes(played.card.uid)
-                  return (
-                    <CardView
-                      key={played.card.uid}
-                      defId={played.card.defId}
-                      faceUp
-                      warningBadge={isMagoWithoutBasic ? '⚠️ Sin básica' : null}
-                      compact
-                      magoBonus={played.magoBonus}
-                      dualMode={played.dualMode}
-                      blocked={played.blocked}
-                      vfx={cardVfx[played.card.uid] ?? null}
-                      callout={cardCallouts[played.card.uid] ?? null}
-                      sourceActive={sourceUid === played.card.uid}
-                      selected={isTarget}
-                      showTargetArrow={isTarget}
-                      hoverOrigin="center"
-                      scrubUid={played.card.uid}
-                      touchScrubActive={touchScrub?.uid === played.card.uid}
-                      onClick={
-                        isTarget
-                          ? () => {
-                              if (Date.now() < suppressClickUntilRef.current) return
-                              onAction({
-                                type: 'CHOOSE_TARGET',
-                                player: viewer,
-                                uid: played.card.uid,
-                              })
-                            }
-                          : () => {
-                              if (Date.now() < suppressClickUntilRef.current) return
-                              playClick()
-                              setInspectedCard(played.card.defId)
-                            }
-                      }
-                    />
-                  )
-                })}
-              </AnimatePresence>
-              {me.table.length === 0 && (
-                <p className="text-center font-display text-[10px] font-bold tracking-wider text-white/45 sm:text-xs">
-                  MARCA CARTAS Y PULSA JUGAR
-                </p>
-              )}
-            </div>
-            <DiscardPile
-              cards={me.discard}
-              onClick={() => {
-                playClick()
-                setModalHoveredId(null)
-                setDiscardOwner(viewer)
-              }}
-            />
-          </div>
-          <PlayerBar
-            name={me.name}
-            lives={displayedLives(viewer)}
-            maxLives={state.maxLives}
-            lifeDelta={lifeDeltas[viewer]}
-            initiative={state.initiative === viewer}
-            stood={me.stood && placing}
-            handCount={me.hand.length}
-          />
-        </section>
-
-        {/* Compact Tappable Latest Action Ticker removed on short mobile screens — use 📜 button in header to save vertical height! */}
-          </main>
-
-          {/* Zero-Scroll Bottom Action Controls + Hand Dock */}
-          <footer className="landscape-dock z-30 w-full shrink-0 rounded-2xl border-[3px] border-[#0d0b0e] bg-[#1b1721]/95 px-2 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1.5 shadow-[0_-6px_20px_rgba(0,0,0,0.45)] backdrop-blur-sm sm:rounded-3xl sm:px-3.5 sm:pt-2">
-        {/* Contextual Thumb Action Bar */}
-        <div className="relative z-30 mb-1.5 flex flex-wrap items-center justify-between gap-1.5">
-          {pendingPrompt ? (
-            <div className="comic-box-sm flex w-full flex-wrap items-center justify-between gap-2 rounded-xl bg-[#ff8c3a] px-2.5 py-1.5 text-[#0d0b0e]">
-              <span className="font-display text-xs font-extrabold sm:text-sm">
-                {pendingPrompt}
-              </span>
-              {myTurn &&
-                state.pending &&
-                legal.length === 0 &&
-                state.pending.type !== 'dual' &&
-                state.pending.type !== 'muerte' && (
-                  <button
-                    type="button"
-                    className="comic-btn rounded-xl bg-[#d5e0d9] px-3.5 py-1 font-display text-xs font-extrabold text-[#0d0b0e]"
-                    onClick={() => {
-                      playClick()
-                      onAction({ type: 'SKIP', player: viewer })
-                    }}
-                  >
-                    Continuar
-                  </button>
-                )}
-            </div>
-          ) : selectedHandUids.length > 0 ? (
-            <div className="flex w-full items-center justify-between gap-1.5">
-              <div className="flex min-w-0 items-center gap-1.5">
+              <div className="flex flex-col gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    toggleSound()
+                  }}
+                  className="comic-btn flex w-full items-center justify-between rounded-xl bg-[#e8f0eb] px-3 py-2 font-display text-xs font-extrabold text-[#0d0b0e]"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <SoundIcon muted={muted} className="h-4 w-4" />
+                    <span>{muted ? 'Sonido silenciado' : 'Sonido activado'}</span>
+                  </span>
+                  <span className="text-[10px] opacity-70">{muted ? 'OFF' : 'ON'}</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => {
                     playClick()
-                    setSelectedHandUids([])
+                    setMenuOpen(false)
+                    onOpenArt()
                   }}
-                  className="comic-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#d5e0d9] font-display text-xs font-extrabold text-[#0d0b0e]"
-                  title="Desmarcar todas"
+                  className="comic-btn flex w-full items-center gap-2 rounded-xl bg-[#ff8c3a] px-3 py-2 font-display text-xs font-extrabold text-[#0d0b0e]"
                 >
-                  ✕
+                  <CardsIcon className="h-4 w-4" />
+                  <span>Galería de cartas</span>
                 </button>
-                <span className="truncate font-display text-xs font-extrabold text-[#ffe066] sm:text-sm">
-                  {selectedHandUids.length}/{remainingSlots}{' '}
-                  {selectedHandUids.length === 1 ? 'marcada' : 'marcadas'}
-                </span>
-              </div>
-              <div className="flex shrink-0 items-center gap-1.5">
-                {canPlayFromHand && (
-                  <button
-                    type="button"
-                    onClick={playSelectedHandCards}
-                    className="comic-btn rounded-xl bg-[#64c845] px-3.5 py-1.5 font-display text-xs font-extrabold text-[#0d0b0e] sm:px-5 sm:text-sm"
-                  >
-                    ▶ Jugar ({selectedHandUids.length})
-                  </button>
-                )}
-                {canStandNow && (
-                  <button
-                    type="button"
-                    className="comic-btn rounded-xl bg-[#ff8c3a] px-3 py-1.5 font-display text-xs font-extrabold text-[#0d0b0e] sm:px-4 sm:text-sm"
-                    onClick={() => {
-                      setSelectedHandUids([])
-                      onAction({ type: 'STAND', player: viewer })
-                    }}
-                  >
-                    ✋ Plantarse
-                  </button>
-                )}
-              </div>
-            </div>
-          ) : (
-            <>
-              <span className="truncate font-display text-[11px] font-extrabold text-[#d5e0d9] sm:text-sm">
-                {canPlayFromHand
-                  ? `🖐️ Marca hasta ${remainingSlots} ${remainingSlots === 1 ? 'carta' : 'cartas'} (${me.table.length}/${state.maxCardsPerAssault})`
-                  : turnStatusText}
-              </span>
-              {canStandNow && (
                 <button
                   type="button"
-                  className="comic-btn shrink-0 rounded-xl bg-[#ff8c3a] px-3.5 py-1 font-display text-xs font-extrabold text-[#0d0b0e] sm:px-5 sm:py-1.5 sm:text-sm"
-                  onClick={() => onAction({ type: 'STAND', player: viewer })}
+                  onClick={() => {
+                    playClick()
+                    setMenuOpen(false)
+                    onRules()
+                  }}
+                  className="comic-btn flex w-full items-center gap-2 rounded-xl bg-[#d5e0d9] px-3 py-2 font-display text-xs font-extrabold text-[#0d0b0e]"
                 >
-                  ✋ Plantarse
+                  <BookIcon className="h-4 w-4" />
+                  <span>Reglas rápidas</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playClick()
+                    setMenuOpen(false)
+                    onExit()
+                  }}
+                  className="comic-btn flex w-full items-center gap-2 rounded-xl bg-[#dc382e] px-3 py-2 font-display text-xs font-extrabold text-white"
+                >
+                  <DoorIcon className="h-4 w-4" />
+                  <span>Salir al menú</span>
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Responsive Widescreen Grid: Full-Height Pocket Arena + Desktop Live Sidebar */}
+      <div className="flex min-h-0 flex-1 flex-col gap-1 lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-stretch lg:gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
+        {/* Left/Center Column: Floating Top Edge (Rival Hand) + Compact Battle Mat + Big Hand */}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col justify-between gap-1 sm:gap-1.5">
+          {/* Ultra-Slim Pocket Top Edge: Assault Pill (left) · Visual Rival Hand Fan (center) · Minimal Icon Controls (right) */}
+          <div className="landscape-top-bar relative z-30 grid min-h-[2.45rem] shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-1 sm:min-h-[3.1rem]">
+            {/* Top-Left: Compact Assault + 3-Dot Phase Indicator */}
+            <div className="flex min-w-0 items-center gap-1 justify-self-start">
+              <div
+                className="comic-box-sm flex items-center gap-1.5 rounded-xl bg-[#26202a]/95 px-2 py-1 text-[#e8f0eb]"
+                title={`Asalto ${state.assault} · ${phaseTitles[stageIdx]}`}
+              >
+                <span className="font-display text-[10.5px] font-extrabold leading-none sm:text-xs">
+                  A{state.assault}
+                </span>
+                <div className="flex items-center gap-1" aria-label={phaseTitles[stageIdx]}>
+                  {[0, 1, 2].map((dot) => (
+                    <span
+                      key={dot}
+                      className={`h-2 w-2 rounded-full border border-[#0d0b0e] transition-transform ${
+                        stageIdx === dot
+                          ? dot === 0
+                            ? 'scale-115 bg-[#ff8c3a]'
+                            : dot === 1
+                              ? 'scale-115 bg-[#a855f7]'
+                              : 'scale-115 bg-[#dc382e]'
+                          : stageIdx > dot
+                            ? 'bg-[#d5e0d9]/75'
+                            : 'bg-white/20'
+                      }`}
+                    />
+                  ))}
+                </div>
+              </div>
+              {state.expansions.bestOf3 && (
+                <span className="comic-box-sm rounded-xl bg-[#ff8c3a] px-1.5 py-1 font-display text-[10px] font-extrabold leading-none text-[#0d0b0e] sm:px-2 sm:text-xs">
+                  {state.scores[0]}-{state.scores[1]}
+                </span>
               )}
-            </>
-          )}
-        </div>
-
-        {/* Dual Choice Buttons right in thumb zone */}
-        {state.pending?.type === 'dual' && myTurn && (
-          <div className="relative z-30 mb-1.5 grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              className="comic-btn rounded-xl bg-[#dc382e] py-2 font-display text-xs font-extrabold text-white sm:text-base"
-              onClick={() =>
-                onAction({
-                  type: 'CHOOSE_MODE',
-                  player: viewer,
-                  uid: state.pending!.sourceUid,
-                  mode: 'attack',
-                })
-              }
-            >
-              ⚔️ Usar como Ataque
-            </button>
-            <button
-              type="button"
-              className="comic-btn rounded-xl bg-[#2b7fd4] py-2 font-display text-xs font-extrabold text-white sm:text-base"
-              onClick={() =>
-                onAction({
-                  type: 'CHOOSE_MODE',
-                  player: viewer,
-                  uid: state.pending!.sourceUid,
-                  mode: 'defense',
-                })
-              }
-            >
-              🛡️ Usar como Defensa
-            </button>
-          </div>
-        )}
-
-        {/* Accordion Hand — zero scrollbars on mobile & PC, exact dynamic overlap to fit every card! */}
-        {useTwoTierHand ? (
-          <>
-            {/* Portrait mobile & Desktop: 2 neat overlapping accordion rows (e.g. 22 cards in All In) */}
-            <div className="hand-two-tier-only w-full flex-col items-center overflow-visible px-2 pb-1.5 pt-4 sm:pt-5">
-              <AccordionHandRow className="relative z-10 [@media(hover:hover)_and_(pointer:fine)]:hover:z-40">
-                <AnimatePresence mode="popLayout">
-                  {topHandRow.map((card, index) =>
-                    renderHandCard(card, index, topHandRow.length, true),
-                  )}
-                </AnimatePresence>
-              </AccordionHandRow>
-              <AccordionHandRow className="relative z-20 -mt-5 sm:-mt-8 [@media(hover:hover)_and_(pointer:fine)]:hover:z-40">
-                <AnimatePresence mode="popLayout">
-                  {bottomHandRow.map((card, index) =>
-                    renderHandCard(card, index, bottomHandRow.length, true),
-                  )}
-                </AnimatePresence>
-              </AccordionHandRow>
+              {state.mode === 'online' && online?.roomCode && (
+                <span
+                  className={`comic-box-sm inline-flex items-center gap-1 rounded-xl px-1.5 py-1 font-display text-[10px] font-extrabold leading-none sm:px-2 sm:text-xs ${
+                    online.phase === 'disconnected' || online.phase === 'error'
+                      ? 'bg-[#dc382e] text-white'
+                      : 'bg-[#64c845] text-[#0d0b0e]'
+                  }`}
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      online.phase === 'disconnected' || online.phase === 'error'
+                        ? 'bg-white'
+                        : 'bg-[#0d0b0e]'
+                    }`}
+                  />
+                  <span>
+                    {online.phase === 'disconnected' || online.phase === 'error'
+                      ? 'Off'
+                      : online.roomCode}
+                  </span>
+                </span>
+              )}
             </div>
-            {/* Short Landscape Phone: single wide accordion row */}
-            <div className="hand-landscape-single-only landscape-hand-scroll w-full overflow-visible px-2 pb-1 pt-3.5">
-              <AccordionHandRow>
-                <AnimatePresence mode="popLayout">
-                  {me.hand.map((card, index) =>
-                    renderHandCard(card, index, me.hand.length, true),
-                  )}
-                </AnimatePresence>
-              </AccordionHandRow>
+
+            {/* Top-Center: Visual Rival Hand Peeking from Top Edge (Pocket signature!) */}
+            <div className="flex items-center justify-center justify-self-center">
+              <RivalHandFan count={foe.hand.length} vidente={vidente} />
             </div>
-          </>
-        ) : (
-          <div className="landscape-hand-scroll w-full overflow-visible px-2 pb-1.5 pt-4 sm:pt-5">
-            <AccordionHandRow>
-              <AnimatePresence mode="popLayout">
-                {me.hand.map((card, index) =>
-                  renderHandCard(card, index, me.hand.length, false),
+
+            {/* Top-Right: Minimal Floating Log (mobile) + Menu Icon */}
+            <div className="flex items-center gap-1 justify-self-end sm:gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  playClick()
+                  setLogOpen(true)
+                }}
+                title="Registro de combate"
+                className="comic-btn flex h-8 w-8 items-center justify-center rounded-xl bg-[#d5e0d9] text-[#0d0b0e] sm:h-9 sm:w-9 lg:hidden"
+              >
+                <ScrollIcon className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  playClick()
+                  setMenuOpen((v) => !v)
+                }}
+                title="Menú de partida"
+                aria-expanded={menuOpen}
+                className="comic-btn relative flex h-8 w-8 items-center justify-center rounded-xl bg-[#26202a] text-[#e8f0eb] sm:h-9 sm:w-9"
+              >
+                <MenuIcon open={menuOpen} className="h-4 w-4" />
+                {muted && (
+                  <span
+                    className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border border-[#0d0b0e] bg-[#dc382e]"
+                    title="Sonido silenciado"
+                  />
                 )}
-              </AnimatePresence>
-            </AccordionHandRow>
+              </button>
+            </div>
           </div>
-        )}
+
+          {/* Vidente Mode: Rival's Revealed Face-Up Hand (overflow-visible on PC so hover zoom never clips!) */}
+          {vidente && foe.hand.length > 0 && (
+            <VidenteRivalHandBar
+              cards={foe.hand}
+              touchScrubUid={touchScrub?.uid ?? null}
+              onInspect={(defId) => {
+                if (Date.now() < suppressClickUntilRef.current) return
+                playClick()
+                setInspectedCard(defId)
+              }}
+            />
+          )}
+
+          {/* Unified Clean Pocket-Style Battle Mat (compact & centered, glows as Drop Zone when dragging!) */}
+          <main className="flex min-h-0 flex-1 items-center justify-center">
+            <div
+              ref={playZoneRef}
+              className={`dungeon-mat landscape-arena-grid relative flex max-h-full w-full flex-col justify-between gap-1.5 rounded-2xl px-2 py-1.5 transition-shadow sm:gap-2.5 sm:rounded-3xl sm:px-3.5 sm:py-2.5 ${
+                dragCard && isOverDropZone
+                  ? 'ring-[3px] ring-[#64c845] shadow-[0_0_28px_rgba(100,200,69,0.5)]'
+                  : dragCard
+                    ? 'ring-2 ring-[#ffe066]/70 shadow-[0_0_18px_rgba(255,224,102,0.3)]'
+                    : ''
+              }`}
+            >
+              {/* RIVAL HALF */}
+              <div className="landscape-order-1 flex min-h-0 flex-col gap-1 sm:gap-1.5">
+                <PlayerBar
+                  name={foe.name}
+                  lives={displayedLives(rival)}
+                  maxLives={state.maxLives}
+                  lifeDelta={lifeDeltas[rival]}
+                  initiative={state.initiative === rival}
+                  stood={foe.stood && placing}
+                  rightPill={`Mano ${foe.hand.length}`}
+                />
+                <div className="landscape-table-row grid min-h-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1.5 py-0.5 sm:gap-3">
+                  <DrawDeckPile
+                    count={foe.deck.length}
+                    pulseDelta={deckPulses[rival]}
+                    onClick={() => {
+                      playClick()
+                      setModalHoveredId(null)
+                      setDeckOwner(rival)
+                    }}
+                  />
+                  <div
+                    className={`flex items-center justify-center gap-1 sm:gap-2.5 ${
+                      state.maxCardsPerAssault > 4 ? 'flex-wrap' : 'flex-nowrap'
+                    }`}
+                  >
+                    <AnimatePresence mode="popLayout">
+                      {foe.table.map((played) => {
+                        const isTarget = myTurn && legal.includes(played.card.uid)
+                        const isVisible = played.faceUp || vidente
+                        return (
+                          <CardView
+                            key={played.card.uid}
+                            defId={played.card.defId}
+                            faceUp={isVisible}
+                            compact
+                            magoBonus={played.magoBonus}
+                            dualMode={played.dualMode}
+                            blocked={played.blocked}
+                            vfx={cardVfx[played.card.uid] ?? null}
+                            callout={cardCallouts[played.card.uid] ?? null}
+                            sourceActive={sourceUid === played.card.uid}
+                            selected={isTarget}
+                            showTargetArrow={isTarget}
+                            hoverOrigin="top"
+                            scrubUid={isVisible ? played.card.uid : undefined}
+                            touchScrubActive={touchScrub?.uid === played.card.uid}
+                            onClick={
+                              isTarget
+                                ? () => {
+                                    if (Date.now() < suppressClickUntilRef.current) return
+                                    onAction({
+                                      type: 'CHOOSE_TARGET',
+                                      player: viewer,
+                                      uid: played.card.uid,
+                                    })
+                                  }
+                                : isVisible
+                                  ? () => {
+                                      if (Date.now() < suppressClickUntilRef.current) return
+                                      playClick()
+                                      setInspectedCard(played.card.defId)
+                                    }
+                                  : undefined
+                            }
+                          />
+                        )
+                      })}
+                    </AnimatePresence>
+                    {rivalEmptySlots > 0 &&
+                      Array.from({ length: rivalEmptySlots }, (_, idx) => (
+                        <div
+                          key={`foe-slot-${idx}`}
+                          aria-hidden="true"
+                          className="card-slot-ghost landscape-card-compact pointer-events-none w-[3.8rem] min-[390px]:w-[4.2rem] sm:w-[5.25rem] lg:w-[5.8rem] shrink-0 rounded-xl aspect-[709/1004]"
+                        />
+                      ))}
+                    {!placing && foe.table.length === 0 && (
+                      <p className="py-5 text-center font-display text-[11px] font-bold tracking-wider text-white/40 sm:text-xs">
+                        SIN CARTAS
+                      </p>
+                    )}
+                  </div>
+                  <DiscardPile
+                    cards={foe.discard}
+                    onClick={() => {
+                      playClick()
+                      setModalHoveredId(null)
+                      setDiscardOwner(rival)
+                    }}
+                  />
+                </div>
+              </div>
+
+              {/* SLEEK CENTER BATTLE DIVIDER */}
+              {showCombatBar ? (
+                <motion.div
+                  animate={clashPulse ? { scale: [1, 1.03, 1] } : undefined}
+                  transition={{ duration: 0.3 }}
+                  className="landscape-span-2 landscape-order-3 shrink-0 rounded-xl border-2 border-[#0d0b0e] bg-[#211c26]/95 px-2 py-1 shadow-[2px_2px_0_#0d0b0e] sm:rounded-2xl sm:px-3 sm:py-1.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <ScoreSide
+                      name={foe.name}
+                      attack={displayedAtk(rival)}
+                      defense={displayedDef(rival)}
+                    />
+                    <div className="flex items-center gap-1.5">
+                      <span className="rounded-lg border-2 border-[#0d0b0e] bg-[#ff8c3a] px-2 py-0.5 font-display text-[11px] font-extrabold text-[#0d0b0e] sm:text-xs">
+                        VS
+                      </span>
+                      {state.phase === 'combat' && (combatRunning || spotlightBusy) && (
+                        <button
+                          type="button"
+                          onClick={skipCombatAnimation}
+                          className="comic-btn rounded-lg bg-[#d5e0d9] px-2 py-0.5 font-display text-[11px] font-extrabold text-[#0d0b0e] sm:text-xs"
+                        >
+                          Saltar
+                        </button>
+                      )}
+                    </div>
+                    <ScoreSide
+                      name={me.name}
+                      attack={displayedAtk(viewer)}
+                      defense={displayedDef(viewer)}
+                    />
+                  </div>
+                </motion.div>
+              ) : (
+                <div className="landscape-span-2 landscape-order-3 flex shrink-0 items-center justify-between gap-1.5 rounded-xl border-2 border-[#0d0b0e] bg-[#211c26]/90 px-2 py-1 shadow-[2px_2px_0_#0d0b0e] sm:rounded-2xl sm:px-3">
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <motion.span
+                      key={`my-atk-${placementStats.minAtk}-${placementStats.maxAtk}`}
+                      initial={{ scale: 1.22 }}
+                      animate={{ scale: 1 }}
+                      transition={{ type: 'spring', stiffness: 480, damping: 18 }}
+                      className="inline-flex items-center gap-1 rounded-lg border-2 border-[#0d0b0e] bg-[#dc382e] px-1.5 py-0.5 font-display text-[11px] font-extrabold leading-none text-white sm:px-2 sm:text-xs"
+                    >
+                      <SwordIcon className="h-3 w-3" />
+                      <span>{formatStatRange(placementStats.minAtk, placementStats.maxAtk)}</span>
+                    </motion.span>
+                    <motion.span
+                      key={`my-def-${placementStats.minDef}-${placementStats.maxDef}`}
+                      initial={{ scale: 1.22 }}
+                      animate={{ scale: 1 }}
+                      transition={{ type: 'spring', stiffness: 480, damping: 18 }}
+                      className="inline-flex items-center gap-1 rounded-lg border-2 border-[#0d0b0e] bg-[#2b7fd4] px-1.5 py-0.5 font-display text-[11px] font-extrabold leading-none text-white sm:px-2 sm:text-xs"
+                    >
+                      <ShieldIcon className="h-3 w-3" />
+                      <span>{formatStatRange(placementStats.minDef, placementStats.maxDef)}</span>
+                    </motion.span>
+                  </div>
+
+                  <div className="no-scrollbar flex min-w-0 items-center gap-1 overflow-x-auto text-[10px] font-extrabold sm:text-[11px]">
+                    {placementStats.magoWarning && (
+                      <span className="shrink-0 rounded-md border border-[#0d0b0e] bg-[#ff8c3a] px-1.5 py-0.5 text-[#0d0b0e]">
+                        Sin básica
+                      </span>
+                    )}
+                    {placementStats.dualPool > 0 && (
+                      <span className="shrink-0 rounded-md border border-[#0d0b0e] bg-[#8345bd] px-1.5 py-0.5 text-white">
+                        Dual +{placementStats.dualPool}
+                      </span>
+                    )}
+                    {placementStats.magoCount > 0 && placementStats.magoHasTarget && (
+                      <span className="shrink-0 rounded-md border border-[#0d0b0e] bg-[#ff8c3a] px-1.5 py-0.5 text-[#0d0b0e]">
+                        Mago +{placementStats.magoCount}
+                      </span>
+                    )}
+                    {placementStats.gusanoCount > 0 && (
+                      <span className="shrink-0 rounded-md border border-[#0d0b0e] bg-[#dc382e] px-1.5 py-0.5 text-white">
+                        -{placementStats.gusanoCount} DEF
+                      </span>
+                    )}
+                    {placementStats.hadaCount > 0 && (
+                      <span className="shrink-0 rounded-md border border-[#0d0b0e] bg-[#64c845] px-1.5 py-0.5 text-[#0d0b0e]">
+                        +{placementStats.hadaCount} vida
+                      </span>
+                    )}
+                    <span className="truncate pl-0.5 font-display text-[10.5px] font-extrabold text-[#e8f0eb]/90 sm:text-xs">
+                      {turnStatusText}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {/* YOUR HALF */}
+              <div className="landscape-order-2 flex min-h-0 flex-col gap-1 sm:gap-1.5">
+                <div className="landscape-table-row grid min-h-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1.5 py-0.5 sm:gap-3">
+                  <DrawDeckPile
+                    count={me.deck.length}
+                    pulseDelta={deckPulses[viewer]}
+                    onClick={() => {
+                      playClick()
+                      setModalHoveredId(null)
+                      setDeckOwner(viewer)
+                    }}
+                  />
+                  <div
+                    className={`flex items-center justify-center gap-1 sm:gap-2.5 ${
+                      state.maxCardsPerAssault > 4 ? 'flex-wrap' : 'flex-nowrap'
+                    }`}
+                  >
+                    <AnimatePresence mode="popLayout">
+                      {me.table.map((played) => {
+                        const isMagoWithoutBasic =
+                          placing && played.card.defId === 'mago' && placementStats.magoWarning
+                        const isTarget = myTurn && legal.includes(played.card.uid)
+                        const wasJustConfirmed = justConfirmedUidsRef.current.has(played.card.uid)
+                        return (
+                          <CardView
+                            key={played.card.uid}
+                            defId={played.card.defId}
+                            faceUp
+                            warningBadge={isMagoWithoutBasic ? 'Sin básica' : null}
+                            compact
+                            initialPose={
+                              wasJustConfirmed
+                                ? { opacity: 1, scale: 1.06, x: 0, y: 0, rotate: 0 }
+                                : undefined
+                            }
+                            magoBonus={played.magoBonus}
+                            dualMode={played.dualMode}
+                            blocked={played.blocked}
+                            vfx={cardVfx[played.card.uid] ?? null}
+                            callout={cardCallouts[played.card.uid] ?? null}
+                            sourceActive={sourceUid === played.card.uid}
+                            selected={isTarget}
+                            showTargetArrow={isTarget}
+                            hoverOrigin="center"
+                            scrubUid={played.card.uid}
+                            touchScrubActive={touchScrub?.uid === played.card.uid}
+                            onClick={
+                              isTarget
+                                ? () => {
+                                    if (Date.now() < suppressClickUntilRef.current) return
+                                    onAction({
+                                      type: 'CHOOSE_TARGET',
+                                      player: viewer,
+                                      uid: played.card.uid,
+                                    })
+                                  }
+                                : () => {
+                                    if (Date.now() < suppressClickUntilRef.current) return
+                                    playClick()
+                                    setInspectedCard(played.card.defId)
+                                  }
+                            }
+                          />
+                        )
+                      })}
+                    </AnimatePresence>
+                    {/* Staged cards dragged onto your board, flying smoothly from release point into the slot! */}
+                    {placing &&
+                      stagedHandCards.map((card) => {
+                        const isMagoWithoutBasic =
+                          card.defId === 'mago' && placementStats.magoWarning
+                        const flightPose = stagedEntryPoseRef.current.get(card.uid)
+                        return (
+                          <div
+                            key={`staged-${card.uid}`}
+                            className="relative z-20 shrink-0 rounded-xl ring-2 ring-[#64c845] shadow-[0_0_14px_rgba(100,200,69,0.4)]"
+                            title="Toca para devolver a tu mano"
+                          >
+                            <CardView
+                              defId={card.defId}
+                              faceUp
+                              flat
+                              compact
+                              initialPose={flightPose}
+                              warningBadge={isMagoWithoutBasic ? 'Sin básica' : null}
+                              hoverOrigin="center"
+                              onClick={() => unstageHandCard(card.uid)}
+                            />
+                            <motion.span
+                              initial={{ opacity: 0, scale: 0.4 }}
+                              animate={{ opacity: 1, scale: 1 }}
+                              transition={{ delay: 0.08, type: 'spring', stiffness: 520, damping: 22 }}
+                              className="pointer-events-none absolute -right-1.5 -top-1.5 z-30 flex h-5 w-5 items-center justify-center rounded-full border-2 border-[#0d0b0e] bg-[#dc382e] font-display text-[10px] font-extrabold leading-none text-white shadow-[1.5px_1.5px_0_#0d0b0e]"
+                            >
+                              ×
+                            </motion.span>
+                          </div>
+                        )
+                      })}
+                    {myEmptySlots > 0 &&
+                      Array.from({ length: myEmptySlots }, (_, idx) => {
+                        const isDropTargetSlot = idx === 0 && Boolean(dragCard) && isOverDropZone
+                        const isDragHintSlot = idx === 0 && Boolean(dragCard) && !isOverDropZone
+                        return (
+                          <div
+                            key={`my-slot-${idx}`}
+                            ref={idx === 0 ? nextDropSlotRef : undefined}
+                            aria-hidden="true"
+                            className={`landscape-card-compact pointer-events-none flex w-[3.8rem] min-[390px]:w-[4.2rem] sm:w-[5.25rem] lg:w-[5.8rem] shrink-0 items-center justify-center rounded-xl aspect-[709/1004] transition-all ${
+                              isDropTargetSlot
+                                ? 'card-slot-ready scale-105'
+                                : isDragHintSlot
+                                  ? 'border-2 border-dashed border-[#ffe066]/70 bg-[#ffe066]/10'
+                                  : 'card-slot-ghost'
+                            }`}
+                          >
+                            {isDropTargetSlot && (
+                              <span className="font-display text-xs font-extrabold text-[#64c845] sm:text-sm">
+                                +
+                              </span>
+                            )}
+                          </div>
+                        )
+                      })}
+                    {!placing && me.table.length === 0 && (
+                      <p className="py-5 text-center font-display text-[11px] font-bold tracking-wider text-white/40 sm:text-xs">
+                        SIN CARTAS
+                      </p>
+                    )}
+                  </div>
+                  <DiscardPile
+                    cards={me.discard}
+                    onClick={() => {
+                      playClick()
+                      setModalHoveredId(null)
+                      setDiscardOwner(viewer)
+                    }}
+                  />
+                </div>
+                <PlayerBar
+                  name={me.name}
+                  lives={displayedLives(viewer)}
+                  maxLives={state.maxLives}
+                  lifeDelta={lifeDeltas[viewer]}
+                  initiative={state.initiative === viewer}
+                  stood={me.stood && placing}
+                  rightPill={
+                    stagedHandCards.length > 0
+                      ? `Mesa ${me.table.length}+${stagedHandCards.length}/${state.maxCardsPerAssault}`
+                      : `Mesa ${me.table.length}/${state.maxCardsPerAssault}`
+                  }
+                />
+              </div>
+            </div>
+          </main>
+
+          {/* Bottom Player Zone: Fixed-Height Contextual Bar + Pokémon TCG Pocket Zoom & Drag Hand */}
+          <footer className="landscape-dock relative z-20 flex w-full shrink-0 flex-col">
+            {/* Fixed-Height Contextual Bar (stays calm & fades softly while card tooltip is shown above the card) */}
+            <div
+              className={`relative z-20 flex h-10 shrink-0 items-center justify-between gap-1.5 px-1 transition-opacity sm:h-11 sm:px-2 ${
+                handZoomed ? 'pointer-events-none opacity-20' : ''
+              }`}
+            >
+              {state.pending?.type === 'dual' && myTurn ? (
+                <div className="grid w-full grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    className="comic-btn inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-[#dc382e] font-display text-xs font-extrabold text-white sm:h-10 sm:text-sm"
+                    onClick={() =>
+                      onAction({
+                        type: 'CHOOSE_MODE',
+                        player: viewer,
+                        uid: state.pending!.sourceUid,
+                        mode: 'attack',
+                      })
+                    }
+                  >
+                    <SwordIcon className="h-3.5 w-3.5" />
+                    <span>Usar como Ataque</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="comic-btn inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-[#2b7fd4] font-display text-xs font-extrabold text-white sm:h-10 sm:text-sm"
+                    onClick={() =>
+                      onAction({
+                        type: 'CHOOSE_MODE',
+                        player: viewer,
+                        uid: state.pending!.sourceUid,
+                        mode: 'defense',
+                      })
+                    }
+                  >
+                    <ShieldIcon className="h-3.5 w-3.5" />
+                    <span>Usar como Defensa</span>
+                  </button>
+                </div>
+              ) : pendingPrompt ? (
+                <div className="comic-box-sm flex h-9 w-full items-center justify-between gap-2 rounded-xl bg-[#ff8c3a] px-2.5 text-[#0d0b0e] sm:h-10">
+                  <span className="truncate font-display text-xs font-extrabold sm:text-sm">
+                    {pendingPrompt}
+                  </span>
+                  {myTurn &&
+                    state.pending &&
+                    legal.length === 0 &&
+                    state.pending.type !== 'muerte' && (
+                      <button
+                        type="button"
+                        className="comic-btn shrink-0 rounded-lg bg-[#d5e0d9] px-3 py-1 font-display text-xs font-extrabold text-[#0d0b0e]"
+                        onClick={() => {
+                          playClick()
+                          onAction({ type: 'SKIP', player: viewer })
+                        }}
+                      >
+                        Continuar
+                      </button>
+                    )}
+                </div>
+              ) : dragCard ? (
+                <div
+                  className={`comic-box-sm flex h-9 w-full items-center justify-center gap-2 rounded-xl px-3 font-display text-xs font-extrabold transition-colors sm:h-10 sm:text-sm ${
+                    isOverDropZone
+                      ? 'bg-[#64c845] text-[#0d0b0e]'
+                      : 'bg-[#26202a] text-[#ffe066]'
+                  }`}
+                >
+                  <span>
+                    {isOverDropZone
+                      ? `Suelta para colocar ${CARD_DEFS[dragCard.defId].name}`
+                      : `Arrastra ${CARD_DEFS[dragCard.defId].name} hasta el tablero`}
+                  </span>
+                </div>
+              ) : stagedHandCards.length > 0 && canStandNow ? (
+                <div className="flex w-full items-center justify-between gap-1.5">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playClick()
+                        setStagedHandUids([])
+                      }}
+                      className="comic-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#d5e0d9] font-display text-xs font-extrabold text-[#0d0b0e]"
+                      title="Devolver todas a la mano"
+                    >
+                      ×
+                    </button>
+                    <span className="truncate font-display text-xs font-extrabold text-[#ffe066] sm:text-sm">
+                      {remainingSlotsAfterStaged > 0
+                        ? `${stagedHandCards.length} ${stagedHandCards.length === 1 ? 'lista' : 'listas'} · puedes arrastrar más`
+                        : `${stagedHandCards.length} ${stagedHandCards.length === 1 ? 'lista' : 'listas'} · toca una para quitar`}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={confirmStagedCards}
+                    className="comic-btn h-9 shrink-0 rounded-xl bg-[#64c845] px-4 font-display text-xs font-extrabold text-[#0d0b0e] sm:h-10 sm:px-5 sm:text-sm"
+                  >
+                    Confirmar ({stagedHandCards.length})
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <span className="truncate font-display text-xs font-extrabold text-[#d5e0d9]/90 sm:text-sm">
+                    {canPlayFromHand
+                      ? `Arrastra cartas al tablero (${me.table.length}/${state.maxCardsPerAssault})`
+                      : turnStatusText}
+                  </span>
+                  {canStandNow && (
+                    <button
+                      type="button"
+                      className="comic-btn h-9 shrink-0 rounded-xl bg-[#ff8c3a] px-3.5 font-display text-xs font-extrabold text-[#0d0b0e] sm:h-10 sm:px-5 sm:text-sm"
+                      onClick={() => {
+                        playClick()
+                        const canStillPlace = remainingSlots > 0 && me.hand.length > 0
+                        if (canStillPlace) {
+                          setStandConfirmOpen(true)
+                          return
+                        }
+                        setStagedHandUids([])
+                        setActiveHandUid(null)
+                        onAction({ type: 'STAND', player: viewer })
+                      }}
+                    >
+                      Plantarse
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+
+            {/* Compact floating tooltip for large scrollable hands (>10 cards, e.g. All In) */}
+            <AnimatePresence>
+              {handZoomed && visibleHand.length > 10 && previewHandCard && (
+                <motion.div
+                  initial={{ opacity: 0, y: 6, scale: 0.94 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 4, scale: 0.94 }}
+                  transition={{ duration: 0.12 }}
+                  className="pointer-events-none absolute -top-2 left-1/2 z-40 w-48 -translate-x-1/2"
+                >
+                  <div className="stone-plaque rounded-xl px-2.5 py-1.5 text-center">
+                    <p className="font-display text-xs font-extrabold leading-tight text-[#0d0b0e]">
+                      {CARD_DEFS[previewHandCard.defId].name}
+                    </p>
+                    <p className="mt-0.5 text-[11px] font-bold leading-snug text-[#26202a]">
+                      {CARD_DEFS[previewHandCard.defId].blurb}
+                    </p>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {/* Pokémon TCG Pocket Zoomable & Draggable Hand Rail */}
+            <SmartHandRail
+              cardCount={visibleHand.length}
+              zoomed={handZoomed}
+              dragging={Boolean(dragCard)}
+              rowRef={handRowRef}
+            >
+              {visibleHand.map((card, index) => renderHandCard(card, index, visibleHand.length))}
+            </SmartHandRail>
           </footer>
         </div>
 
@@ -2190,7 +2701,7 @@ export function GameScreen({
         <aside className="hidden lg:sticky lg:top-3 lg:flex lg:flex-col lg:gap-3">
           <div className="comic-box rounded-3xl bg-[#26202a] p-3.5">
             <h2 className="font-display text-sm font-extrabold text-[#ff8c3a]">
-              📜 Qué acaba de pasar
+              Registro de combate
             </h2>
             <div className="mt-2 max-h-[46dvh] space-y-1.5 overflow-y-auto pr-1 text-xs">
               {[...state.log]
@@ -2201,13 +2712,13 @@ export function GameScreen({
                   return (
                     <p
                       key={entry.id}
-                      className={`flex items-start gap-1.5 rounded-xl px-2 py-1 ${
+                      className={`flex items-start gap-2 rounded-xl px-2 py-1 ${
                         idx === 0
                           ? 'border border-[#0d0b0e] bg-white/12 font-extrabold'
                           : 'font-bold opacity-85'
                       } ${badge.color}`}
                     >
-                      <span className="shrink-0">{badge.icon}</span>
+                      <span className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${badge.dot}`} />
                       <span>{entry.text}</span>
                     </p>
                   )
@@ -2217,22 +2728,51 @@ export function GameScreen({
 
           <div className="stone-plaque rounded-3xl p-3.5 text-xs font-bold">
             <h3 className="font-display text-sm font-extrabold text-[#0d0b0e]">
-              ⚡ Orden de resolución
+              Orden de resolución
             </h3>
             <ol className="mt-2 space-y-1 text-[#1d1923]">
-              <li>1. 🔥 Fuego → 🦑 Calamar</li>
-              <li>2. 💀 Muerte / 🕷️ Araña</li>
-              <li>3. 🦹 Ladrón → 🧙 Mago</li>
-              <li>4. ⚡ Conejo / Minotauro</li>
-              <li>5. 🪱 Gusano → ☠️ Esqueleto</li>
-              <li>6. ⚔️ Daño → 🧚 Hada (+1 ❤️)</li>
+              <li>1. Fuego → Calamar</li>
+              <li>2. Muerte / Araña</li>
+              <li>3. Ladrón → Mago</li>
+              <li>4. Conejo / Minotauro</li>
+              <li>5. Gusano → Esqueleto</li>
+              <li>6. Daño → Hada (+1 vida)</li>
             </ol>
             <p className="mt-2 rounded-lg bg-[#0d0b0e]/10 px-2 py-1 text-[11px] font-extrabold text-[#0d0b0e]">
-              💡 Pasa el ratón por cualquier carta para verla en grande.
+              Pasa el ratón por cualquier carta para verla en grande.
             </p>
           </div>
         </aside>
       </div>
+
+      {/* Floating Dragged Card Overlay (frame-exact handoff into target board slot on release!) */}
+      {dragCard && (
+        <motion.div
+          key={`drag-${dragCard.uid}`}
+          initial={{ opacity: 0.96, scale: 1.06 }}
+          animate={{
+            opacity: 1,
+            scale: isOverDropZone ? 1.12 : 1.06,
+            rotate: dragCard.tilt,
+          }}
+          transition={{ type: 'spring', stiffness: 540, damping: 30 }}
+          style={{
+            left: dragCard.x,
+            top: dragCard.y - (dragCard.isTouch ? 52 : 8),
+          }}
+          className="pointer-events-none fixed z-[80] -translate-x-1/2 -translate-y-1/2"
+        >
+          <div
+            className={`rounded-2xl transition-shadow ${
+              isOverDropZone
+                ? 'shadow-[0_18px_36px_rgba(0,0,0,0.65),0_0_0_3px_#64c845,0_0_24px_rgba(100,200,69,0.85)]'
+                : 'shadow-[0_18px_36px_rgba(0,0,0,0.65),0_0_0_3px_#ffe066]'
+            }`}
+          >
+            <CardView defId={dragCard.defId} flat disableHoverZoom />
+          </div>
+        </motion.div>
+      )}
 
       {/* Mobile Live Touch-Scrub Hover Preview — centered on screen! */}
       <AnimatePresence>
@@ -2267,12 +2807,12 @@ export function GameScreen({
                 </p>
                 {touchScrub.magoBonus > 0 && (
                   <p className="mt-0.5 text-[10px] font-extrabold text-[#b45309]">
-                    ✨ Potenciada +{touchScrub.magoBonus} por Mago
+                    Potenciada +{touchScrub.magoBonus} por Mago
                   </p>
                 )}
                 {touchScrub.blocked && (
                   <p className="mt-0.5 text-[10px] font-extrabold text-[#dc382e]">
-                    ☠️ Ataque bloqueado por Esqueleto
+                    Ataque bloqueado por Esqueleto
                   </p>
                 )}
               </div>
@@ -2301,7 +2841,10 @@ export function GameScreen({
                   </p>
                   <p>
                     {foe.name}: {state.lastCombat.sides[rival].livesBefore} →{' '}
-                    <strong>{state.lastCombat.sides[rival].livesAfter} ❤️</strong>
+                    <strong>
+                      {state.lastCombat.sides[rival].livesAfter}{' '}
+                      {state.lastCombat.sides[rival].livesAfter === 1 ? 'vida' : 'vidas'}
+                    </strong>
                     {state.lastCombat.sides[rival].damageTaken > 0 && (
                       <span className="ml-1.5 text-[#dc382e]">
                         (-{state.lastCombat.sides[rival].damageTaken} daño)
@@ -2315,7 +2858,10 @@ export function GameScreen({
                   </p>
                   <p>
                     {me.name}: {state.lastCombat.sides[viewer].livesBefore} →{' '}
-                    <strong>{state.lastCombat.sides[viewer].livesAfter} ❤️</strong>
+                    <strong>
+                      {state.lastCombat.sides[viewer].livesAfter}{' '}
+                      {state.lastCombat.sides[viewer].livesAfter === 1 ? 'vida' : 'vidas'}
+                    </strong>
                     {state.lastCombat.sides[viewer].damageTaken > 0 && (
                       <span className="ml-1.5 text-[#dc382e]">
                         (-{state.lastCombat.sides[viewer].damageTaken} daño)
@@ -2355,7 +2901,7 @@ export function GameScreen({
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="font-display text-base font-extrabold text-[#8345bd] sm:text-xl">
-                  💀 Muerte: elige una carta de tu descarte ({me.discard.length})
+                  Muerte: elige una carta de tu descarte ({me.discard.length})
                 </p>
                 <span className="rounded-xl border-2 border-[#0d0b0e] bg-[#26202a] px-3 py-1 font-display text-xs font-extrabold text-[#ffe066]">
                   {modalHoveredId
@@ -2392,52 +2938,71 @@ export function GameScreen({
         )}
       </AnimatePresence>
 
-      {/* Card Zoom Lightbox (sits above modals at z-[60] and closes snappily!) */}
+      {/* Card Zoom & Guide Detail Modal (same rich tutorial & example as Gallery!) */}
       <AnimatePresence>
         {inspectedCard && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.12 }}
-            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs"
-            onClick={() => setInspectedCard(null)}
-          >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.92 }}
-              transition={{ duration: 0.14 }}
-              className="landscape-lightbox flex flex-col items-center gap-3"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <CardView defId={inspectedCard} large />
-              <div className="stone-plaque max-w-xs rounded-2xl px-4 py-2.5 text-center">
-                <p className="font-display text-base font-extrabold text-[#0d0b0e]">
-                  {CARD_DEFS[inspectedCard].name}
-                </p>
-                <p className="mt-0.5 text-xs font-bold text-[#2f2833]">
-                  {CARD_DEFS[inspectedCard].blurb}
-                </p>
-              </div>
-              <button
-                type="button"
-                className="comic-btn rounded-xl bg-[#d5e0d9] px-5 py-1.5 font-display text-sm font-extrabold text-[#0d0b0e]"
-                onClick={() => setInspectedCard(null)}
-              >
-                Cerrar
-              </button>
-            </motion.div>
-          </motion.div>
+          <CardDetailModal
+            cardId={inspectedCard}
+            onClose={() => setInspectedCard(null)}
+          />
         )}
       </AnimatePresence>
+
+      {/* Confirm Stand Modal (prevents accidental taps while cards can still be played) */}
+      {standConfirmOpen && canStandNow && (() => {
+        const canPlaceMore = Math.min(remainingSlots, me.hand.length)
+        return (
+          <Modal onClose={() => setStandConfirmOpen(false)}>
+            <span className="comic-box-sm inline-block rounded-lg bg-[#ff8c3a] px-3 py-0.5 font-display text-xs font-extrabold tracking-widest text-[#0d0b0e]">
+              CONFIRMAR
+            </span>
+            <h2 className="mt-2 font-display text-2xl font-extrabold text-[#0d0b0e]">
+              {me.table.length === 0
+                ? '¿Plantarte sin bajar cartas?'
+                : `¿Plantarte con ${me.table.length}/${state.maxCardsPerAssault} cartas?`}
+            </h2>
+            <p className="mt-1.5 text-xs font-bold leading-relaxed text-[#2f2833] sm:text-sm">
+              Todavía puedes colocar{' '}
+              <strong>
+                {canPlaceMore === 1 ? '1 carta más' : `hasta ${canPlaceMore} cartas más`}
+              </strong>{' '}
+              en este asalto. Si te plantas ahora, no podrás bajar más hasta el siguiente asalto.
+            </p>
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                className="comic-btn rounded-xl bg-[#e8f0eb] px-4 py-2.5 font-display text-sm font-extrabold text-[#0d0b0e]"
+                onClick={() => {
+                  playClick()
+                  setStandConfirmOpen(false)
+                }}
+              >
+                Seguir
+              </button>
+              <button
+                type="button"
+                className="comic-btn rounded-xl bg-[#dc382e] px-4 py-2.5 font-display text-sm font-extrabold text-white"
+                onClick={() => {
+                  playClick()
+                  setStandConfirmOpen(false)
+                  setStagedHandUids([])
+                  setActiveHandUid(null)
+                  onAction({ type: 'STAND', player: viewer })
+                }}
+              >
+                Sí, plantarme
+              </button>
+            </div>
+          </Modal>
+        )
+      })()}
 
       {/* Full Reverse-Chronological Log Modal */}
       {logOpen && (
         <Modal onClose={() => setLogOpen(false)}>
           <div className="mb-3 flex items-center justify-between gap-2">
             <h2 className="font-display text-xl font-extrabold text-[#0d0b0e]">
-              📜 Registro de combate
+              Registro de combate
             </h2>
             <button
               type="button"
@@ -2455,11 +3020,11 @@ export function GameScreen({
                 return (
                   <p
                     key={entry.id}
-                    className={`flex items-start gap-1.5 rounded-lg px-2 py-1 ${
+                    className={`flex items-start gap-2 rounded-lg px-2 py-1 ${
                       idx === 0 ? 'bg-white/10 font-extrabold' : 'font-bold opacity-85'
                     } ${badge.color}`}
                   >
-                    <span className="shrink-0">{badge.icon}</span>
+                    <span className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${badge.dot}`} />
                     <span>{entry.text}</span>
                   </p>
                 )
@@ -2476,11 +3041,11 @@ export function GameScreen({
           </span>
           <h2 className="mt-2 font-display text-2xl font-extrabold text-[#0d0b0e] sm:text-3xl">
             {state.roundWinner === 'draw'
-              ? '🤝 Ronda empatada'
+              ? 'Ronda empatada'
               : state.roundWinner === null
                 ? 'Fin de ronda'
                 : state.mode === 'online' && state.roundWinner === viewer
-                  ? '🎉 ¡Has ganado la ronda!'
+                  ? '¡Has ganado la ronda!'
                   : roundWinnerHeadline(state.players[state.roundWinner].name)}
           </h2>
           <p className="mt-2 text-lg font-extrabold text-[#26202a]">
@@ -2531,34 +3096,37 @@ export function GameScreen({
           </span>
           <h2 className="mt-2 font-display text-3xl font-extrabold text-[#0d0b0e] sm:text-4xl">
             {state.winner === 'draw'
-              ? '🤝 Empate'
+              ? 'Empate'
               : state.winner === null
                 ? 'Fin de partida'
                 : state.mode === 'online' && state.winner === viewer
-                  ? '🏆 ¡Has ganado!'
+                  ? '¡Has ganado!'
                   : winnerHeadline(state.players[state.winner].name)}
           </h2>
           {state.mode === 'online' && online?.phase === 'connected' && onRematch && (
             <div className="mt-4">
               {online.rivalRematchReady && !online.myRematchReady && (
                 <p className="mb-2 font-display text-xs font-extrabold text-[#8345bd]">
-                  🔥 ¡{foe.name} quiere la revancha!
+                  ¡{foe.name} quiere la revancha!
                 </p>
               )}
               <button
                 type="button"
                 disabled={online.myRematchReady}
-                className="comic-btn w-full rounded-2xl bg-[#64c845] px-6 py-3 font-display text-base font-extrabold text-[#0d0b0e] disabled:opacity-75"
+                className="comic-btn inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#64c845] px-6 py-3 font-display text-base font-extrabold text-[#0d0b0e] disabled:opacity-75"
                 onClick={() => {
                   playClick()
                   onRematch()
                 }}
               >
-                {online.myRematchReady
-                  ? `⏳ Esperando a ${foe.name}…`
-                  : online.rivalRematchReady
-                    ? '🔄 Aceptar revancha'
-                    : '🔄 Pedir revancha'}
+                {!online.myRematchReady && <RefreshIcon className="h-4 w-4" />}
+                <span>
+                  {online.myRematchReady
+                    ? `Esperando a ${foe.name}…`
+                    : online.rivalRematchReady
+                      ? 'Aceptar revancha'
+                      : 'Pedir revancha'}
+                </span>
               </button>
             </div>
           )}
@@ -2592,7 +3160,7 @@ export function GameScreen({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-left">
                 <h2 className="font-display text-xl font-extrabold text-[#0d0b0e] sm:text-2xl">
-                  🃏 {ownedNounCap(state.players[deckOwner].name, 'mazo de robo')} ({deckCards.length})
+                  {ownedNounCap(state.players[deckOwner].name, 'mazo de robo')} ({deckCards.length})
                 </h2>
                 {canSeeDeckCards && deckCards.length > 0 && (
                   <p className="text-xs font-bold text-[#3b323b]">
@@ -2670,7 +3238,7 @@ export function GameScreen({
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-display text-xl font-extrabold text-[#0d0b0e] sm:text-2xl">
-              🗑️ {ownedNounCap(state.players[discardOwner].name, 'descarte')} (
+              {ownedNounCap(state.players[discardOwner].name, 'descarte')} (
               {state.players[discardOwner].discard.length})
             </h2>
             <button
@@ -2726,21 +3294,200 @@ export function GameScreen({
   )
 }
 
-function AccordionHandRow({
-  children,
-  className = '',
+function VidenteRivalHandBar({
+  cards,
+  touchScrubUid,
+  onInspect,
 }: {
-  children: ReactNode
-  className?: string
+  cards: { uid: string; defId: CardId }[]
+  touchScrubUid: string | null
+  onInspect: (defId: CardId) => void
 }) {
+  const containerRef = useRef<HTMLDivElement | null>(null)
   const rowRef = useRef<HTMLDivElement | null>(null)
+  const [mobileScroll, setMobileScroll] = useState(false)
 
   useEffect(() => {
-    const el = rowRef.current
-    if (!el) return
+    const containerEl = containerRef.current
+    const rowEl = rowRef.current
+    if (!containerEl || !rowEl) return
 
-    const updateOverlap = () => {
-      const items = Array.from(el.children).filter(
+    const updateLayout = () => {
+      const items = Array.from(rowEl.children).filter(
+        (node): node is HTMLElement => node instanceof HTMLElement,
+      )
+      const count = items.length
+      if (count <= 1) {
+        if (items[0]) items[0].style.marginLeft = '0px'
+        setMobileScroll(false)
+        return
+      }
+
+      const boxW = Math.max(0, containerEl.clientWidth - 16)
+      const cardW = items[0].offsetWidth || 68
+      const maxGap = 6
+      const isFinePointer =
+        typeof window !== 'undefined' &&
+        window.matchMedia('(hover: hover) and (pointer: fine)').matches
+
+      if (isFinePointer) {
+        // On PC: always fit cleanly inside the bar with dynamic overlap + overflow-visible
+        // so hover-zoomed cards and tooltips expand freely over the playmat without clipping!
+        const neededStep = (boxW - cardW) / (count - 1)
+        const step = Math.max(cardW * 0.28, Math.min(cardW + maxGap, neededStep))
+        const ml = step - cardW
+        items.forEach((item, idx) => {
+          item.style.marginLeft = idx === 0 ? '0px' : `${ml}px`
+        })
+        setMobileScroll(false)
+      } else {
+        // On touchscreens: keep generous spacing and allow horizontal swipe when many cards
+        const totalW = count * cardW + (count - 1) * maxGap
+        const needsScroll = totalW > boxW
+        items.forEach((item, idx) => {
+          item.style.marginLeft = idx === 0 ? '0px' : `${maxGap}px`
+        })
+        setMobileScroll(needsScroll)
+      }
+    }
+
+    updateLayout()
+    const ro = new ResizeObserver(updateLayout)
+    ro.observe(containerEl)
+    const mo = new MutationObserver(updateLayout)
+    mo.observe(rowEl, { childList: true })
+
+    return () => {
+      ro.disconnect()
+      mo.disconnect()
+    }
+  }, [cards.length])
+
+  return (
+    <div
+      ref={containerRef}
+      className={`no-scrollbar relative z-20 flex shrink-0 items-center rounded-2xl border-2 border-[#0d0b0e] bg-[#1e1924]/80 px-2 py-1 [@media(hover:hover)_and_(pointer:fine)]:hover:z-40 ${
+        mobileScroll
+          ? 'justify-start overflow-x-auto overscroll-x-contain'
+          : 'justify-center overflow-visible'
+      }`}
+    >
+      <div
+        ref={rowRef}
+        className={`flex items-center overflow-visible ${
+          mobileScroll ? 'w-max justify-start' : 'w-full justify-center'
+        }`}
+      >
+        {cards.map((card, index) => (
+          <CardView
+            key={card.uid}
+            defId={card.defId}
+            compact
+            flat
+            baseZIndex={1 + index}
+            hoverOrigin="top"
+            scrubUid={card.uid}
+            touchScrubActive={touchScrubUid === card.uid}
+            onClick={() => onInspect(card.defId)}
+          />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function RivalHandFan({ count, vidente }: { count: number; vidente: boolean }) {
+  const backArt = useCardArt('back')
+
+  if (vidente) {
+    return (
+      <span className="comic-box-sm inline-flex items-center gap-1 rounded-xl bg-[#8345bd] px-2.5 py-1 font-display text-[11px] font-extrabold leading-none text-white sm:text-xs">
+        Mano rival ({count})
+      </span>
+    )
+  }
+
+  if (count === 0) {
+    return (
+      <span className="rounded-xl border-2 border-white/15 bg-black/25 px-2.5 py-1 font-display text-[10px] font-extrabold leading-none text-white/50 sm:text-xs">
+        Mano vacía
+      </span>
+    )
+  }
+
+  const shown = Math.min(count, 8)
+  const overlapPx = shown <= 4 ? -4 : shown <= 6 ? -10 : -13
+  const mid = (shown - 1) / 2
+
+  return (
+    <div
+      className="relative flex items-start justify-center px-1 pt-0.5"
+      title={`El rival tiene ${count} ${count === 1 ? 'carta' : 'cartas'} en la mano`}
+      aria-label={`Mano rival: ${count} ${count === 1 ? 'carta' : 'cartas'}`}
+    >
+      <div className="flex items-start justify-center">
+        {Array.from({ length: shown }, (_, i) => {
+          const offset = i - mid
+          const rot = Math.max(-12, Math.min(12, -offset * 2.6))
+          const dropY = Math.min(5, Math.abs(offset) * 1.1)
+          return (
+            <motion.div
+              key={i}
+              initial={{ opacity: 0, y: -10, scale: 0.8 }}
+              animate={{ opacity: 1, y: dropY, scale: 1, rotate: rot }}
+              transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+              style={{
+                marginLeft: i === 0 ? 0 : overlapPx,
+                zIndex: i + 1,
+              }}
+              className="relative w-[1.45rem] min-[390px]:w-[1.7rem] sm:w-[2.2rem] aspect-[709/1004] overflow-hidden rounded-[0.35rem] border-[1.5px] border-[#0d0b0e] bg-[#0d0b0e] shadow-[1.5px_2px_0_rgba(13,11,14,0.9)]"
+            >
+              {backArt ? (
+                <img
+                  src={backArt.src}
+                  alt=""
+                  draggable={false}
+                  className="pointer-events-none h-full w-full select-none object-cover"
+                />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center bg-[#72656a] font-display text-[8px] font-extrabold text-[#0d0b0e]">
+                  5
+                </div>
+              )}
+            </motion.div>
+          )
+        })}
+      </div>
+      <span className="absolute -bottom-1 -right-1.5 z-30 flex h-5 min-w-5 items-center justify-center rounded-lg border-2 border-[#0d0b0e] bg-[#3f93d6] px-1 font-display text-[10px] font-extrabold leading-none text-white shadow-[1.5px_1.5px_0_#0d0b0e]">
+        {count}
+      </span>
+    </div>
+  )
+}
+
+function SmartHandRail({
+  children,
+  cardCount,
+  zoomed,
+  dragging,
+  rowRef,
+}: {
+  children: ReactNode
+  cardCount: number
+  zoomed: boolean
+  dragging: boolean
+  rowRef: React.RefObject<HTMLDivElement | null>
+}) {
+  const scrollRef = useRef<HTMLDivElement | null>(null)
+  const scrollable = cardCount > 10
+
+  useEffect(() => {
+    const scrollEl = scrollRef.current
+    const rowEl = rowRef.current
+    if (!scrollEl || !rowEl) return
+
+    const updateLayout = () => {
+      const items = Array.from(rowEl.children).filter(
         (node): node is HTMLElement => node instanceof HTMLElement,
       )
       const count = items.length
@@ -2748,37 +3495,80 @@ function AccordionHandRow({
         if (items[0]) items[0].style.marginLeft = '0px'
         return
       }
-      const boxW = el.clientWidth
-      const cardW = items[0].offsetWidth || 76
-      const maxGap = 8
-      const rawMl = (boxW - cardW) / (count - 1) - cardW
-      const minMl = -cardW * 0.78
-      const ml = Math.max(minMl, Math.min(maxGap, rawMl))
 
-      items.forEach((item, idx) => {
-        item.style.marginLeft = idx === 0 ? '0px' : `${ml}px`
-      })
+      const boxW = Math.max(0, scrollEl.clientWidth - 16)
+      const cardW = items[0].offsetWidth || 88
+      const maxGap = 8
+
+      if (scrollable) {
+        // Large hands (>10 cards, e.g. All In): smooth horizontal scroll with comfortable card spacing
+        const minStep = boxW >= 600 ? Math.min(cardW * 0.65, 68) : Math.max(48, cardW * 0.56)
+        const step = Math.min(cardW + maxGap, minStep)
+        const ml = step - cardW
+        items.forEach((item, idx) => {
+          item.style.marginLeft = idx === 0 ? '0px' : `${ml}px`
+        })
+      } else {
+        // Normal hands (1–10 cards): fit cleanly in ONE Pocket fan so hold-and-glide browses every card!
+        const neededStep = (boxW - cardW) / (count - 1)
+        const step = Math.max(cardW * 0.28, Math.min(cardW + maxGap, neededStep))
+        const ml = step - cardW
+        items.forEach((item, idx) => {
+          item.style.marginLeft = idx === 0 ? '0px' : `${ml}px`
+        })
+      }
     }
 
-    updateOverlap()
-    const resizeObserver = new ResizeObserver(updateOverlap)
-    resizeObserver.observe(el)
-    const mutationObserver = new MutationObserver(updateOverlap)
-    mutationObserver.observe(el, { childList: true })
+    updateLayout()
+    const ro = new ResizeObserver(updateLayout)
+    ro.observe(scrollEl)
+    const mo = new MutationObserver(updateLayout)
+    mo.observe(rowEl, { childList: true })
 
     return () => {
-      resizeObserver.disconnect()
-      mutationObserver.disconnect()
+      ro.disconnect()
+      mo.disconnect()
     }
-  }, [])
+  }, [cardCount, scrollable, rowRef])
 
   return (
-    <div
-      ref={rowRef}
-      className={`flex w-full items-end justify-center overflow-visible ${className}`}
+    <motion.div
+      animate={{
+        scale: zoomed ? 1.07 : 1,
+        y: zoomed ? -10 : 0,
+      }}
+      transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+      style={{
+        originX: 0.5,
+        originY: 1,
+        touchAction: dragging || !scrollable ? 'none' : 'pan-x',
+      }}
+      className={`relative w-full overflow-visible ${zoomed ? 'z-30' : 'z-10'}`}
     >
-      {children}
-    </div>
+      <div
+        ref={scrollRef}
+        style={{
+          touchAction: dragging || !scrollable ? 'none' : 'pan-x',
+        }}
+        className={`landscape-hand-rail no-scrollbar w-full px-2 pb-1.5 pt-8 sm:pt-9 ${
+          scrollable ? 'overflow-x-auto overscroll-x-contain' : 'overflow-visible'
+        }`}
+      >
+        <div
+          ref={rowRef}
+          className={`hand-rail-smooth flex items-end overflow-visible ${
+            scrollable ? 'w-max min-w-full justify-start px-2' : 'w-full justify-center'
+          }`}
+        >
+          {children}
+        </div>
+      </div>
+      {scrollable && !dragging && (
+        <div className="pointer-events-none absolute right-2 top-1.5 z-30 rounded-md border border-[#0d0b0e] bg-[#26202a]/90 px-1.5 py-0.5 font-display text-[9px] font-extrabold text-[#ffe066]">
+          ⇄ desliza ({cardCount})
+        </div>
+      )}
+    </motion.div>
   )
 }
 
@@ -2805,7 +3595,7 @@ function ScoreSide({
           attack >= 4 ? 'score-hot' : ''
         }`}
       >
-        <span>⚔️</span>
+        <SwordIcon className="h-3.5 w-3.5" />
         <span>{attack}</span>
       </motion.div>
       <motion.div
@@ -2815,7 +3605,7 @@ function ScoreSide({
         transition={{ type: 'spring', stiffness: 520, damping: 18 }}
         className="flex items-center gap-1 rounded-xl border-2 border-[#0d0b0e] bg-[#2b7fd4] px-2 py-0.5 font-display text-sm font-extrabold text-white shadow-[2px_2px_0_#0d0b0e] sm:px-2.5 sm:text-base"
       >
-        <span>🛡️</span>
+        <ShieldIcon className="h-3.5 w-3.5" />
         <span>{defense}</span>
       </motion.div>
     </div>
@@ -2829,7 +3619,7 @@ function PlayerBar({
   lifeDelta,
   initiative,
   stood,
-  handCount,
+  rightPill,
 }: {
   name: string
   lives: number
@@ -2837,28 +3627,31 @@ function PlayerBar({
   lifeDelta: { id: number; amount: number } | null
   initiative: boolean
   stood: boolean
-  handCount: number
+  rightPill?: string
 }) {
   return (
     <div className="flex shrink-0 flex-nowrap items-center justify-between gap-1 rounded-xl border-2 border-[#0d0b0e] bg-[#d5e0d9] px-2 py-0.5 text-[#0d0b0e] shadow-[2px_2px_0_#0d0b0e] sm:rounded-2xl sm:px-2.5 sm:py-1">
       <div className="flex min-w-0 items-center gap-1 sm:gap-2">
         <span className="truncate font-display text-xs font-extrabold sm:text-base">{name}</span>
         {initiative && (
-          <span className="shrink-0 rounded-md border border-[#0d0b0e] bg-[#3f93d6] px-1 py-0.5 font-display text-[9px] font-extrabold leading-none text-white sm:px-1.5 sm:text-[10px]">
-            ★<span className="hidden sm:inline"> Inicial</span>
+          <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md border border-[#0d0b0e] bg-[#3f93d6] px-1 py-0.5 font-display text-[9px] font-extrabold leading-none text-white sm:px-1.5 sm:text-[10px]">
+            <StarIcon className="h-2.5 w-2.5" />
+            <span className="hidden sm:inline">Inicial</span>
           </span>
         )}
         {stood && (
-          <span className="shrink-0 rounded-md border border-[#0d0b0e] bg-[#ff8c3a] px-1 py-0.5 font-display text-[9px] font-extrabold leading-none text-[#0d0b0e] sm:px-1.5 sm:text-[10px]">
-            ✋<span className="hidden sm:inline"> Plantado</span>
+          <span className="shrink-0 rounded-md border border-[#0d0b0e] bg-[#ff8c3a] px-1.5 py-0.5 font-display text-[9px] font-extrabold leading-none text-[#0d0b0e] sm:text-[10px]">
+            Plantado
           </span>
         )}
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
         <Lives value={lives} maxLives={maxLives} delta={lifeDelta} />
-        <span className="rounded-md border border-[#0d0b0e]/40 bg-black/10 px-1.5 py-0.5 text-[10px] font-extrabold sm:text-xs">
-          🖐️{handCount}
-        </span>
+        {rightPill && (
+          <span className="rounded-md border border-[#0d0b0e]/35 bg-black/10 px-1.5 py-0.5 font-display text-[10px] font-extrabold leading-none sm:text-xs">
+            {rightPill}
+          </span>
+        )}
       </div>
     </div>
   )

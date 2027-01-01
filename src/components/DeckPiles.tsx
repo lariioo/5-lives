@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import type { CardId, CardInstance } from '../engine/types.ts'
 import { useCardArt } from '../utils/cardArt.ts'
 import { playHover } from '../utils/sound.ts'
+import { RefreshIcon, TrashIcon } from './Icons.tsx'
 
 interface DrawDeckPileProps {
   count: number
@@ -26,7 +27,7 @@ export function DrawDeckPile({ count, pulseDelta = null, onClick }: DrawDeckPile
       }`}
       title={onClick ? `Ver cartas restantes del mazo (${count})` : `Mazo de robo (${count})`}
     >
-      {/* Floating draw feedback chip (e.g. +2 🃏) */}
+      {/* Floating draw feedback chip (e.g. +2) */}
       <AnimatePresence>
         {pulseDelta && (
           <motion.span
@@ -47,7 +48,7 @@ export function DrawDeckPile({ count, pulseDelta = null, onClick }: DrawDeckPile
         initial={{ scale: 1.12 }}
         animate={{ scale: 1 }}
         transition={{ type: 'spring', stiffness: 480, damping: 20 }}
-        className={`landscape-pile relative w-8 aspect-[709/1004] transition-transform sm:w-12 lg:w-14 ${
+        className={`landscape-pile relative w-8 min-[390px]:w-9 aspect-[709/1004] transition-transform sm:w-12 lg:w-14 ${
           onClick ? 'group-hover:-translate-y-1' : ''
         }`}
       >
@@ -76,8 +77,8 @@ export function DrawDeckPile({ count, pulseDelta = null, onClick }: DrawDeckPile
             )}
           </div>
         ) : (
-          <div className="flex h-full w-full items-center justify-center rounded-lg border-2 border-dashed border-white/35 bg-black/25 text-xs font-extrabold text-white/45">
-            ♻️
+          <div className="flex h-full w-full items-center justify-center rounded-lg border-2 border-dashed border-white/35 bg-black/25 text-white/45">
+            <RefreshIcon className="h-4 w-4" />
           </div>
         )}
 
@@ -87,7 +88,7 @@ export function DrawDeckPile({ count, pulseDelta = null, onClick }: DrawDeckPile
         </span>
       </motion.div>
 
-      <span className="mt-1 font-display text-[8px] font-extrabold leading-none tracking-wider text-[#d5e0d9]/85 sm:mt-1.5 sm:text-[10px]">
+      <span className="mt-0.5 font-display text-[7.5px] font-extrabold leading-none tracking-wider text-[#d5e0d9]/80 sm:mt-1 sm:text-[9.5px]">
         MAZO
       </span>
     </button>
@@ -138,7 +139,7 @@ export function DiscardPile({ cards, onClick }: DiscardPileProps) {
         initial={{ scale: 1.12 }}
         animate={{ scale: 1 }}
         transition={{ type: 'spring', stiffness: 480, damping: 20 }}
-        className="landscape-pile relative w-8 aspect-[709/1004] transition-transform group-hover:-translate-y-1 sm:w-12 lg:w-14"
+        className="landscape-pile relative w-8 min-[390px]:w-9 aspect-[709/1004] transition-transform group-hover:-translate-y-1 sm:w-12 lg:w-14"
       >
         {count >= 3 && (
           <div className="absolute inset-0 -translate-x-[2px] translate-y-[2px] rotate-[-3deg] rounded-lg border-2 border-[#0d0b0e] bg-[#2a232d]" />
@@ -152,8 +153,8 @@ export function DiscardPile({ cards, onClick }: DiscardPileProps) {
             <TopDiscardArt defId={topCard.defId} />
           </div>
         ) : (
-          <div className="flex h-full w-full items-center justify-center rounded-lg border-2 border-dashed border-white/35 bg-black/25 text-xs font-extrabold text-white/45">
-            🗑️
+          <div className="flex h-full w-full items-center justify-center rounded-lg border-2 border-dashed border-white/35 bg-black/25 text-white/45">
+            <TrashIcon className="h-4 w-4" />
           </div>
         )}
 
@@ -163,7 +164,7 @@ export function DiscardPile({ cards, onClick }: DiscardPileProps) {
         </span>
       </motion.div>
 
-      <span className="mt-1 font-display text-[8px] font-extrabold leading-none tracking-wider text-[#d5e0d9]/85 sm:mt-1.5 sm:text-[10px]">
+      <span className="mt-0.5 font-display text-[7.5px] font-extrabold leading-none tracking-wider text-[#d5e0d9]/80 sm:mt-1 sm:text-[9.5px]">
         DESC.
       </span>
     </button>

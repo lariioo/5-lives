@@ -60,7 +60,6 @@ export interface CardDef {
   attack: number
   defense: number
   basic: boolean
-  emoji: string
   blurb: string
 }
 

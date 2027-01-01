@@ -27,6 +27,7 @@ export interface OnlineUiState {
   role: OnlineRole | null
   roomCode: string
   roomPassword: string
+  modeSummary: string
   statusMessage: string
   myRematchReady: boolean
   rivalRematchReady: boolean
@@ -37,6 +38,7 @@ const INITIAL_ONLINE: OnlineUiState = {
   role: null,
   roomCode: '',
   roomPassword: '',
+  modeSummary: '',
   statusMessage: '',
   myRematchReady: false,
   rivalRematchReady: false,
@@ -209,7 +211,8 @@ export function useGame() {
       setPrivacyFor(null)
       setBotPaused(false)
       const session = createSession('host')
-      setOnline((prev) => ({ ...prev, roomPassword: cleanPassword }))
+      const modeSummary = buildModeSummary(expansions, custom)
+      setOnline((prev) => ({ ...prev, roomPassword: cleanPassword, modeSummary }))
       hostConfigRef.current = {
         hostName: cleanName,
         guestName: 'Invitado',
@@ -218,7 +221,7 @@ export function useGame() {
       }
       session.hostRoom({
         hostName: cleanName,
-        modeSummary: buildModeSummary(expansions, custom),
+        modeSummary,
         password: cleanPassword,
       })
     },

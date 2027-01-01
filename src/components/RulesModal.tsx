@@ -7,16 +7,16 @@ interface RulesModalProps {
 export function RulesModal({ onClose }: RulesModalProps) {
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-3 backdrop-blur-xs sm:items-center"
+      className="safe-modal-backdrop fixed inset-0 z-50 flex items-end justify-center bg-black/75 backdrop-blur-xs sm:items-center"
       onClick={onClose}
     >
       <div
-        className="stone-plaque max-h-[88dvh] w-full max-w-2xl overflow-y-auto rounded-3xl p-5"
+        className="stone-plaque max-h-full w-full max-w-2xl overflow-y-auto rounded-3xl p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between gap-2">
           <h2 className="font-display text-2xl font-extrabold text-[#0d0b0e]">
-            📖 Reglas rápidas
+            Reglas rápidas
           </h2>
           <button
             type="button"
@@ -58,6 +58,21 @@ export function RulesModal({ onClose }: RulesModalProps) {
             <strong>Final del asalto:</strong> las cartas jugadas van al descarte, cada jugador roba
             2 cartas y cambia la Iniciativa.
           </p>
+          <div className="rounded-2xl border-2 border-[#0d0b0e] bg-[#26202a] p-3 text-xs font-bold leading-relaxed text-[#e8f0eb] sm:text-sm">
+            <p className="font-display text-xs font-extrabold uppercase tracking-wider text-[#ffe066]">
+              Ejemplo de un asalto
+            </p>
+            <p className="mt-1">
+              Tú bajas <strong>Dragón (3 ATQ)</strong> y <strong>Gusano (1 ATQ, -1 DEF)</strong>. El
+              rival baja <strong>Oso (2 DEF)</strong> y <strong>Hada (+1 vida)</strong>. Gusano reduce
+              su defensa de 2 a 1; tus 4 de ataque contra 1 de defensa hacen <strong>3 de daño</strong>
+              , y al final su Hada le cura <strong>+1 vida</strong> (pierde 2 vidas en total).
+            </p>
+            <p className="mt-1.5 text-[11px] text-[#d5e0d9]/85">
+              Para ver ejemplos concretos de cada carta, abre <strong>Cartas</strong> y toca
+              cualquiera.
+            </p>
+          </div>
         </div>
       </div>
     </div>

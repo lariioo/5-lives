@@ -9,7 +9,6 @@ export const CARD_DEFS: Record<CardId, CardDef> = {
     attack: 1,
     defense: 0,
     basic: true,
-    emoji: '🐦',
     blurb: '1 de ataque',
   },
   lobo: {
@@ -20,7 +19,6 @@ export const CARD_DEFS: Record<CardId, CardDef> = {
     attack: 2,
     defense: 0,
     basic: true,
-    emoji: '🐺',
     blurb: '2 de ataque',
   },
   dragon: {
@@ -31,7 +29,6 @@ export const CARD_DEFS: Record<CardId, CardDef> = {
     attack: 3,
     defense: 0,
     basic: true,
-    emoji: '🐉',
     blurb: '3 de ataque',
   },
   robot: {
@@ -42,7 +39,6 @@ export const CARD_DEFS: Record<CardId, CardDef> = {
     attack: 0,
     defense: 1,
     basic: true,
-    emoji: '🤖',
     blurb: '1 de defensa',
   },
   oso: {
@@ -53,7 +49,6 @@ export const CARD_DEFS: Record<CardId, CardDef> = {
     attack: 0,
     defense: 2,
     basic: true,
-    emoji: '🐻',
     blurb: '2 de defensa',
   },
   dinosaurio: {
@@ -64,7 +59,6 @@ export const CARD_DEFS: Record<CardId, CardDef> = {
     attack: 0,
     defense: 3,
     basic: true,
-    emoji: '🦕',
     blurb: '3 de defensa',
   },
   conejo: {
@@ -75,7 +69,6 @@ export const CARD_DEFS: Record<CardId, CardDef> = {
     attack: 1,
     defense: 1,
     basic: false,
-    emoji: '🐰',
     blurb: '1 ataque o 1 defensa',
   },
   minotauro: {
@@ -86,7 +79,6 @@ export const CARD_DEFS: Record<CardId, CardDef> = {
     attack: 2,
     defense: 2,
     basic: false,
-    emoji: '🐂',
     blurb: '2 ataque o 2 defensa',
   },
   caballero: {
@@ -97,7 +89,6 @@ export const CARD_DEFS: Record<CardId, CardDef> = {
     attack: 1,
     defense: 1,
     basic: false,
-    emoji: '🛡️',
     blurb: '1 ataque y 1 defensa',
   },
   gusano: {
@@ -108,7 +99,6 @@ export const CARD_DEFS: Record<CardId, CardDef> = {
     attack: 1,
     defense: 0,
     basic: false,
-    emoji: '🪱',
     blurb: 'Rompe 1 defensa y ataca 1',
   },
   mago: {
@@ -119,7 +109,6 @@ export const CARD_DEFS: Record<CardId, CardDef> = {
     attack: 0,
     defense: 0,
     basic: false,
-    emoji: '🧙',
     blurb: '+1 a una básica propia',
   },
   muerte: {
@@ -130,7 +119,6 @@ export const CARD_DEFS: Record<CardId, CardDef> = {
     attack: 0,
     defense: 0,
     basic: false,
-    emoji: '💀',
     blurb: 'Juega una carta del descarte',
   },
   arana: {
@@ -141,7 +129,6 @@ export const CARD_DEFS: Record<CardId, CardDef> = {
     attack: 0,
     defense: 0,
     basic: false,
-    emoji: '🕷️',
     blurb: 'Roba y juega la superior',
   },
   rata: {
@@ -152,7 +139,6 @@ export const CARD_DEFS: Record<CardId, CardDef> = {
     attack: 0,
     defense: 0,
     basic: false,
-    emoji: '🐀',
     blurb: 'No hace nada',
   },
   hada: {
@@ -163,7 +149,6 @@ export const CARD_DEFS: Record<CardId, CardDef> = {
     attack: 0,
     defense: 0,
     basic: false,
-    emoji: '🧚',
     blurb: '+1 vida tras el daño',
   },
   calamar: {
@@ -174,7 +159,6 @@ export const CARD_DEFS: Record<CardId, CardDef> = {
     attack: 0,
     defense: 0,
     basic: false,
-    emoji: '🦑',
     blurb: 'Devuelve 1 carta a su mano',
   },
   fantasma: {
@@ -185,7 +169,6 @@ export const CARD_DEFS: Record<CardId, CardDef> = {
     attack: 0,
     defense: 0,
     basic: false,
-    emoji: '👁️',
     blurb: 'Revela 1 carta rival',
   },
   esqueleto: {
@@ -196,7 +179,6 @@ export const CARD_DEFS: Record<CardId, CardDef> = {
     attack: 0,
     defense: 0,
     basic: false,
-    emoji: '☠️',
     blurb: 'Bloquea 1 ataque rival',
   },
   ladron: {
@@ -207,7 +189,6 @@ export const CARD_DEFS: Record<CardId, CardDef> = {
     attack: 0,
     defense: 0,
     basic: false,
-    emoji: '🦹',
     blurb: 'Roba 1 carta de la mano rival',
   },
   fuego: {
@@ -218,7 +199,6 @@ export const CARD_DEFS: Record<CardId, CardDef> = {
     attack: 0,
     defense: 0,
     basic: false,
-    emoji: '🔥',
     blurb: 'Anula 1 carta rival',
   },
 }

@@ -80,4 +80,7 @@ const pagesBase =
 export default defineConfig({
   plugins: [react(), tailwindcss(), cardArtManifestPlugin()],
   base: pagesBase,
+  server: {
+    host: true,
+  },
 })

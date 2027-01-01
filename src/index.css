@@ -22,6 +22,9 @@ html,
 body,
 #root {
   min-height: 100%;
+  background-color: #15121a;
+  touch-action: pan-x pan-y;
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
@@ -192,36 +195,101 @@ button {
   -webkit-user-drag: none;
 }
 
-/* Responsive 2-tier accordion hand for huge hands (e.g. All In 22 cards) on portrait mobile & desktop,
-   collapsing to a single wide accordion row on short landscape phones */
-.hand-two-tier-only {
-  display: flex;
+/* iOS PWA / Notch & Dynamic Island safe-area helpers */
+.safe-game-shell {
+  padding-top: max(0.3rem, calc(env(safe-area-inset-top) + 0.25rem));
+  padding-bottom: max(0.25rem, env(safe-area-inset-bottom));
+  padding-left: max(0.375rem, env(safe-area-inset-left));
+  padding-right: max(0.375rem, env(safe-area-inset-right));
 }
 
-.hand-landscape-single-only {
-  display: none;
+.safe-menu-shell {
+  padding-top: max(0.625rem, calc(env(safe-area-inset-top) + 0.35rem));
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  padding-left: max(0.75rem, env(safe-area-inset-left));
+  padding-right: max(0.75rem, env(safe-area-inset-right));
 }
 
-@media (orientation: landscape) and (max-height: 540px) {
-  .hand-two-tier-only {
-    display: none !important;
+.safe-modal-backdrop {
+  padding-top: max(0.75rem, calc(env(safe-area-inset-top) + 0.35rem));
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  padding-left: max(0.5rem, env(safe-area-inset-left));
+  padding-right: max(0.5rem, env(safe-area-inset-right));
+}
+
+.safe-top-overlay {
+  top: calc(env(safe-area-inset-top) + 3rem);
+}
+
+.safe-menu-popover {
+  top: calc(env(safe-area-inset-top) + 2.85rem);
+  right: max(0.5rem, env(safe-area-inset-right));
+}
+
+@media (min-width: 640px) {
+  .safe-game-shell {
+    padding-top: max(0.5rem, calc(env(safe-area-inset-top) + 0.25rem));
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+    padding-left: max(1.25rem, env(safe-area-inset-left));
+    padding-right: max(1.25rem, env(safe-area-inset-right));
   }
 
-  .hand-landscape-single-only {
-    display: flex !important;
+  .safe-menu-shell {
+    padding-top: max(1.5rem, calc(env(safe-area-inset-top) + 0.5rem));
+    padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
+    padding-left: max(1.5rem, env(safe-area-inset-left));
+    padding-right: max(1.5rem, env(safe-area-inset-right));
   }
+
+  .safe-modal-backdrop {
+    padding-top: max(1.25rem, calc(env(safe-area-inset-top) + 0.5rem));
+    padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+    padding-left: max(1.25rem, env(safe-area-inset-left));
+    padding-right: max(1.25rem, env(safe-area-inset-right));
+  }
+
+  .safe-menu-popover {
+    top: calc(env(safe-area-inset-top) + 3.4rem);
+    right: max(1.25rem, env(safe-area-inset-right));
+  }
+}
+
+/* Smooth horizontal reflow when cards leave or return to the hand */
+.hand-rail-smooth > * {
+  transition: margin-left 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Pocket-style subtle empty card slot silhouette */
+.card-slot-ghost {
+  border: 2px dashed rgba(232, 240, 235, 0.22);
+  background: rgba(13, 11, 14, 0.16);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.24);
+}
+
+.card-slot-ready {
+  border: 2px dashed rgba(100, 200, 69, 0.85);
+  background: rgba(100, 200, 69, 0.14);
+  box-shadow:
+    inset 0 0 12px rgba(100, 200, 69, 0.22),
+    0 0 10px rgba(100, 200, 69, 0.2);
 }
 
 /* Landscape mobile optimization (wide & short screens like 844x390 / 667x375) */
 @media (orientation: landscape) and (max-height: 540px) {
   .landscape-root {
-    gap: 0.25rem !important;
-    padding-top: 0.25rem !important;
-    padding-bottom: 0.25rem !important;
+    gap: 0.2rem !important;
+    padding-top: max(0.2rem, env(safe-area-inset-top)) !important;
+    padding-bottom: max(0.2rem, env(safe-area-inset-bottom)) !important;
+    padding-left: max(0.5rem, env(safe-area-inset-left)) !important;
+    padding-right: max(0.5rem, env(safe-area-inset-right)) !important;
   }
 
   .landscape-hide {
     display: none !important;
+  }
+
+  .landscape-top-bar {
+    min-height: 2rem !important;
   }
 
   .landscape-arena-grid {
@@ -229,7 +297,8 @@ button {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     grid-template-rows: minmax(0, 1fr) auto !important;
     gap: 0.35rem !important;
-    align-items: stretch !important;
+    align-items: center !important;
+    padding: 0.25rem 0.45rem !important;
   }
 
   .landscape-span-2 {
@@ -248,36 +317,25 @@ button {
     order: 3 !important;
   }
 
-  .landscape-order-4 {
-    order: 4 !important;
-  }
-
-  .landscape-mat {
-    padding: 0.3rem 0.45rem !important;
-    border-radius: 0.9rem !important;
-  }
-
   .landscape-table-row {
     min-height: 0 !important;
-    margin-top: 0.2rem !important;
     padding-top: 0.1rem !important;
     padding-bottom: 0.1rem !important;
-    gap: 0.3rem !important;
+    gap: 0.25rem !important;
   }
 
   .landscape-dock {
-    padding-top: 0.25rem !important;
-    padding-bottom: 0.25rem !important;
-    border-radius: 0.9rem !important;
+    padding-top: 0.15rem !important;
+    padding-bottom: 0.15rem !important;
   }
 
-  .landscape-hand-scroll {
-    padding-top: 1.35rem !important;
-    padding-bottom: 0.25rem !important;
+  .landscape-hand-rail {
+    padding-top: 1.15rem !important;
+    padding-bottom: 0.2rem !important;
   }
 
   .landscape-card-compact {
-    width: 2.7rem !important;
+    width: 2.75rem !important;
   }
 
   .landscape-pile {
@@ -285,7 +343,7 @@ button {
   }
 
   .landscape-card-hand {
-    width: 3.55rem !important;
+    width: 3.7rem !important;
   }
 
   .landscape-card-large {

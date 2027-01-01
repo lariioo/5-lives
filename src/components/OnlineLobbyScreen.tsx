@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { OnlineUiState } from '../hooks/useGame.ts'
 import { buildInviteUrl } from '../utils/online.ts'
 import { playBuff, playClick } from '../utils/sound.ts'
+import { CopyIcon, LockIcon, ShareIcon } from './Icons.tsx'
 
 interface OnlineLobbyScreenProps {
   online: OnlineUiState
@@ -47,7 +48,7 @@ export function OnlineLobbyScreen({
   const isAuthPrompt = online.phase === 'auth_required'
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col justify-center px-3 py-6">
+    <div className="safe-menu-shell mx-auto flex min-h-dvh w-full max-w-lg flex-col justify-center">
       <div className="dungeon-mat rounded-[1.8rem] p-4 sm:p-6">
         <div className="stone-plaque rounded-2xl p-5 text-center">
           <span
@@ -62,7 +63,7 @@ export function OnlineLobbyScreen({
             {isError
               ? 'ERROR DE CONEXIÓN'
               : isAuthPrompt
-                ? '🔒 SALA PROTEGIDA'
+                ? 'SALA PROTEGIDA'
                 : 'SALA ONLINE'}
           </span>
 
@@ -75,14 +76,23 @@ export function OnlineLobbyScreen({
                 {online.roomCode}
               </div>
 
-              <div className="mt-3 flex justify-center">
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
+                {online.modeSummary && (
+                  <span className="inline-flex items-center rounded-xl border-2 border-[#0d0b0e] bg-[#e8f0eb] px-3 py-1 font-display text-xs font-extrabold text-[#0d0b0e]">
+                    {online.modeSummary}
+                  </span>
+                )}
                 {online.roomPassword ? (
                   <span className="inline-flex items-center gap-1.5 rounded-xl border-2 border-[#0d0b0e] bg-[#26202a] px-3 py-1 font-display text-xs font-extrabold text-[#ff8c3a]">
-                    🔒 Con contraseña: <span className="text-white">{online.roomPassword}</span>
+                    <LockIcon locked className="h-3.5 w-3.5" />
+                    <span>
+                      Con contraseña: <span className="text-white">{online.roomPassword}</span>
+                    </span>
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 rounded-xl border-2 border-[#0d0b0e] bg-[#64c845] px-3 py-1 font-display text-xs font-extrabold text-[#0d0b0e]">
-                    🔓 Pública · Visible en «Salas activas»
+                    <LockIcon locked={false} className="h-3.5 w-3.5" />
+                    <span>Pública · Visible en «Salas activas»</span>
                   </span>
                 )}
               </div>
@@ -92,25 +102,28 @@ export function OnlineLobbyScreen({
                   <button
                     type="button"
                     onClick={() => void shareNative()}
-                    className="comic-btn w-full rounded-xl bg-[#64c845] px-4 py-2.5 font-display text-sm font-extrabold text-[#0d0b0e]"
+                    className="comic-btn inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#64c845] px-4 py-2.5 font-display text-sm font-extrabold text-[#0d0b0e]"
                   >
-                    📤 Compartir invitación (WhatsApp…)
+                    <ShareIcon className="h-4 w-4" />
+                    <span>Compartir invitación</span>
                   </button>
                 )}
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={() => void copyText(inviteUrl, 'link')}
-                    className="comic-btn rounded-xl bg-[#3f93d6] px-3 py-2 font-display text-xs font-extrabold text-white sm:text-sm"
+                    className="comic-btn inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#3f93d6] px-3 py-2 font-display text-xs font-extrabold text-white sm:text-sm"
                   >
-                    {copied === 'link' ? '✓ Enlace copiado' : '🔗 Copiar enlace'}
+                    <CopyIcon className="h-3.5 w-3.5" />
+                    <span>{copied === 'link' ? 'Enlace copiado' : 'Copiar enlace'}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => void copyText(online.roomCode, 'code')}
-                    className="comic-btn rounded-xl bg-[#d5e0d9] px-3 py-2 font-display text-xs font-extrabold text-[#0d0b0e] sm:text-sm"
+                    className="comic-btn inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#d5e0d9] px-3 py-2 font-display text-xs font-extrabold text-[#0d0b0e] sm:text-sm"
                   >
-                    {copied === 'code' ? '✓ Código copiado' : '📋 Copiar código'}
+                    <CopyIcon className="h-3.5 w-3.5" />
+                    <span>{copied === 'code' ? 'Código copiado' : 'Copiar código'}</span>
                   </button>
                 </div>
               </div>
@@ -145,7 +158,7 @@ export function OnlineLobbyScreen({
                 disabled={!passwordInput.trim()}
                 className="comic-btn w-full rounded-xl bg-[#64c845] px-4 py-2.5 font-display text-sm font-extrabold text-[#0d0b0e] disabled:opacity-45"
               >
-                🔓 Entrar en la sala {online.roomCode}
+                Entrar en la sala {online.roomCode}
               </button>
             </form>
           )}

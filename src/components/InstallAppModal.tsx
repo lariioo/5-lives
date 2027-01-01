@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { InstallPlatform } from '../hooks/useInstallPrompt.ts'
 import { playBuff, playClick } from '../utils/sound.ts'
+import { DownloadIcon, ShareIcon } from './Icons.tsx'
 
 interface InstallAppModalProps {
   canNativeInstall: boolean
@@ -47,7 +48,7 @@ export function InstallAppModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-xs"
+      className="safe-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs"
       onClick={onClose}
     >
       <div
@@ -82,9 +83,10 @@ export function InstallAppModal({
                 type="button"
                 disabled={installing}
                 onClick={() => void handleNativeInstall()}
-                className="comic-btn w-full rounded-2xl bg-[#64c845] px-5 py-3 font-display text-base font-extrabold text-[#0d0b0e] disabled:opacity-50"
+                className="comic-btn inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#64c845] px-5 py-3 font-display text-base font-extrabold text-[#0d0b0e] disabled:opacity-50"
               >
-                {installing ? 'Abriendo instalador…' : '📲 Instalar en pantalla de inicio'}
+                <DownloadIcon className="h-4 w-4" />
+                <span>{installing ? 'Abriendo instalador…' : 'Instalar en pantalla de inicio'}</span>
               </button>
               {statusNote && (
                 <p className="text-xs font-bold text-[#3b323b]">{statusNote}</p>
@@ -98,14 +100,14 @@ export function InstallAppModal({
               <ol className="space-y-1.5">
                 <li>
                   <strong>1.</strong> Pulsa el botón <strong>Compartir</strong>{' '}
-                  <span className="inline-block rounded border border-white/30 bg-white/10 px-1.5 py-0.5 font-display text-[11px]">
-                    ⬆️
+                  <span className="inline-flex items-center rounded border border-white/30 bg-white/10 px-1.5 py-0.5 align-middle">
+                    <ShareIcon className="h-3 w-3" />
                   </span>{' '}
                   en la barra del navegador.
                 </li>
                 <li>
                   <strong>2.</strong> Baja y elige{' '}
-                  <strong className="text-[#64c845]">«Añadir a pantalla de inicio»</strong> ➕.
+                  <strong className="text-[#64c845]">«Añadir a pantalla de inicio»</strong>.
                 </li>
                 <li>
                   <strong>3.</strong> Pulsa <strong>«Añadir»</strong> arriba a la derecha.
@@ -113,7 +115,7 @@ export function InstallAppModal({
               </ol>
               {isIosNonSafari && (
                 <p className="mt-2 rounded-lg bg-[#ff8c3a]/20 px-2 py-1 text-[11px] text-[#ffe066]">
-                  💡 Si no te aparece la opción en este navegador, abre la web en{' '}
+                  Si no te aparece la opción en este navegador, abre la web en{' '}
                   <strong>Safari</strong>.
                 </p>
               )}
